@@ -2301,7 +2301,9 @@ def _has_aha_elation_level(profile: Mapping[str, Any]) -> bool:
     )
 
 
-def calculate_rule_snapshot(name: str, profile: dict[str, Any], enemy_level: int = 103) -> dict[str, Any]:
+def calculate_rule_snapshot(
+    name: str, profile: dict[str, Any], enemy_level: int = 103, *, default_only: bool = False
+) -> dict[str, Any]:
     snapshot = load_rule_snapshot()
     character_entry = snapshot.get("characters", {}).get(name)
     if not isinstance(character_entry, dict):
@@ -2310,6 +2312,14 @@ def calculate_rule_snapshot(name: str, profile: dict[str, Any], enemy_level: int
     module = _resolve_snapshot_value(character_entry.get("module", {}))
     if not isinstance(character, dict) or not isinstance(module, dict):
         return {"ok": False, "status": "corrupt_rule", "name": name, "revision": snapshot.get("revision", "")}
+    if profile.get("米游社强化形态"):
+        return {
+            "ok": False,
+            "status": "incomplete_data",
+            "name": name,
+            "revision": snapshot.get("revision", ""),
+            "error": "强化形态伤害规则暂未适配，面板属性及遗器评分可正常查询",
+        }
     if name == "星神★阿哈" and not _has_aha_elation_level(profile):
         return {
             "ok": False,
@@ -2355,11 +2365,21 @@ def calculate_rule_snapshot(name: str, profile: dict[str, Any], enemy_level: int
     details = module.get("details", [])
     if not isinstance(details, list):
         details = []
-    for raw_detail in details:
+    def_idx = module.get("defDmgIdx", -1)
+    def_key = module.get("defDmgKey")
+    if default_only:
+        def_key = _resolve_callback(def_key, context)
+        def_idx = _resolve_callback(def_idx, context)
+    def_idx = int(_finite_number(def_idx, -1))
+    for detail_idx, raw_detail in enumerate(details):
+        if default_only and not def_key and detail_idx != max(0, def_idx):
+            continue
         detail = _resolve_snapshot_value(raw_detail)
         if callable(detail):
             detail = _resolve_callback(detail, context)
         if not isinstance(detail, dict) or detail.get("isStatic"):
+            continue
+        if default_only and def_key and detail.get("dmgKey") != def_key:
             continue
         if detail.get("cons") is not None and context.cons < _finite_number(detail.get("cons")):
             continue
@@ -2398,6 +2418,8 @@ def calculate_rule_snapshot(name: str, profile: dict[str, Any], enemy_level: int
             title = f"伤害{len(result) + 1}"
         result[title] = values
         messages.append(calculated_messages)
+        if default_only:
+            break
     if not result:
         return {
             "ok": False,
@@ -2406,8 +2428,6 @@ def calculate_rule_snapshot(name: str, profile: dict[str, Any], enemy_level: int
             "revision": snapshot.get("revision", ""),
             "error": "无可输出伤害项目",
         }
-    def_idx = module.get("defDmgIdx", -1)
-    def_idx = int(_finite_number(def_idx, -1))
     selected = messages[def_idx] if 0 <= def_idx < len(messages) else messages[0] if messages else []
     return {
         "ok": True,

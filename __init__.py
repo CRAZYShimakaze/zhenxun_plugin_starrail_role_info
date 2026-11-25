@@ -30,6 +30,7 @@ from zhenxun.configs.utils import PluginExtraData
 from zhenxun.utils.enum import PluginType
 
 # 金币扣费装饰器已停用
+from ..plugin_utils.panel_ranks import get_panel_ranks
 from .data_source.draw_artifact_card import draw_artifact_card
 from .data_source.damage_cal import get_role_dmg
 from .data_source.draw_recommend_card import gen_artifact_recommend
@@ -59,21 +60,23 @@ __plugin_meta__ = PluginMetadata(
         星铁绑定uidXXXX (例:星铁绑定uid123456789)
         星铁解绑
         角色面板 (例:希儿面板、希儿面板@XXX、希儿面板123456789)
+        米游社更新星铁面板
         更新/刷新星铁面板 (uid) (例:更新星铁面板123456789)
         XX(头手身脚球绳)推荐 (例:希儿头推荐)
         我的星铁角色
         他的星铁角色@XXX
         最强XX (例:最强希儿)
         最菜XX
-        XX评分排行 (例:希儿评分排行)
+        XX排行默认查评分 (例:希儿排行、希儿评分排行)
         XX伤害排行序号 (例:希儿伤害排行3)
+        可指定星魂筛选，例如 三月七3命伤害排行4
         遗器榜单
         群遗器榜单
     """.strip(),
     homepage="https://github.com/CRAZYShimakaze/zhenxun_plugin_starrail_role_info",
     extra=PluginExtraData(
         author="CRAZYSHIMAKAZE",
-        version="1.3.15",
+        version="1.3.16",
         plugin_type=PluginType.NORMAL,
     ).to_dict(),
 )
@@ -94,7 +97,23 @@ driver: Driver = nonebot.get_driver()
 get_card = on_regex(r"(.*)面板(.*)", priority=4, block=False)
 group_best = on_regex(r"^(最强|群最强)(.*)", priority=4)
 group_worst = on_regex(r"^(最菜|群最菜)(.*)", priority=4)
-role_rank = on_regex(r"^(.+?)(评分|伤害)(?:排行|榜单)(\d*)$", permission=GROUP, priority=4, block=True)
+ROLE_RANK_PATTERN = re.compile(
+    r"^(.+?)(?:(\d+)(?:命座?|星魂)(?=伤害))?(评分|伤害|(?=排行$))(?:排行|榜单)(\d*)$"
+)
+
+
+async def is_role_rank(event: GroupMessageEvent) -> bool:
+    match = ROLE_RANK_PATTERN.search(str(event.get_message()))
+    return bool(match and get_role_name(match[1].strip()))
+
+
+role_rank = on_regex(
+    ROLE_RANK_PATTERN.pattern,
+    rule=is_role_rank,
+    permission=GROUP,
+    priority=4,
+    block=True,
+)
 
 artifact_recommend = on_regex("(.*?)([头手身脚球绳])推荐", priority=4)
 artifact_list = on_command("遗器榜单", aliases={"遗器排行"}, priority=4, block=True)
@@ -107,6 +126,103 @@ name_list = alias_file["characters"]
 check = on_command("srck", permission=SUPERUSER, priority=4, block=True)
 
 client = httpx.AsyncClient(timeout=120)
+
+mys_update_panel = on_command("米游社更新星铁面板", priority=3, block=True)
+_mys_panel_users: set[int] = set()
+_mys_panel_uids: set[str] = set()
+
+
+async def _update_panel_from_mys(event: MessageEvent) -> str | Message:
+    from ..mys_sign.data_store import load_user
+    from ..mys_sign.mys_api import MysAPI
+    from .mys_sync import (
+        sync_single_starrail_uid,
+        select_starrail_role,
+        get_uid_binding,
+    )
+
+    if event.user_id in _mys_panel_users:
+        return "你的星铁面板正在更新中，请稍候"
+    try:
+        user = load_user(event.user_id)
+    except Exception:
+        return "读取米游社账号失败，请重新扫码登录"
+    if not user:
+        return "请先发送「扫码登录」绑定米游社账号"
+    try:
+        role = select_starrail_role(user, get_uid_binding(event.user_id))
+    except ValueError as error:
+        return str(error)
+    except Exception:
+        return "读取星铁绑定信息失败，请稍后重试"
+    uid = str(role["game_uid"])
+    if uid in _mys_panel_uids:
+        return "该 UID 的星铁面板正在更新中，请稍候"
+    try:
+        cache_path = Path(player_info_path) / f"{uid}.json"
+        if cache_path.exists():
+            cached = load_json(cache_path)
+            updated_at = cached.get("玩家信息", {}).get("更新时间")
+            if updated_at:
+                elapsed = (
+                    datetime.now() - datetime.strptime(updated_at, "%Y-%m-%d %H:%M:%S")
+                ).total_seconds()
+                if 0 <= elapsed < 60:
+                    return f"{int(60 - elapsed) + 1}秒后可再次更新!"
+    except (ValueError, TypeError, OSError, AttributeError):
+        return "读取星铁面板缓存失败，已保留原文件"
+
+    async def notify_captcha(link: str) -> None:
+        await mys_update_panel.send(
+            MessageSegment.reply(event.message_id)
+            + "更新星铁面板需要完成验证码，请在 3 分钟内打开链接：\n"
+            + link
+            + "\n验证完成后将自动继续更新"
+        )
+
+    _mys_panel_users.add(event.user_id)
+    _mys_panel_uids.add(uid)
+    api = None
+    try:
+        api = MysAPI()
+        result = await sync_single_starrail_uid(
+            event.user_id, user, api, notify_captcha
+        )
+        if result.status != "synced":
+            return f"星铁面板更新失败：{result.error}"
+        player_info = PlayerInfo(uid)
+        roles = list(result.role_names)
+        try:
+            await check_artifact(event, player_info, roles, uid, True)
+            if any("评分" not in player_info.get_roles_info(name) for name in roles):
+                return f"星铁角色信息已更新，共 {result.role_count} 个角色；部分遗器评分未能生成，请更新角色资源后重试"
+        except Exception:
+            return f"星铁角色信息已更新，共 {result.role_count} 个角色；遗器评分和榜单重建失败，请稍后重试"
+        suffix = (
+            f"\n星铁面板更新完成，共更新 {result.role_count} 个角色，已同步遗器及榜单"
+        )
+        if result.skipped_count:
+            suffix += f"；另有 {result.skipped_count} 个角色暂未收录，已保留其旧缓存"
+        try:
+            image = await draw_role_pic(uid, roles, player_info)
+        except Exception:
+            return suffix.strip() + "，更新图生成失败，可直接查询角色面板"
+        return image + suffix
+    except Exception:
+        return "星铁面板更新失败，请稍后重试"
+    finally:
+        try:
+            if api is not None:
+                await api.close()
+        finally:
+            _mys_panel_users.discard(event.user_id)
+            _mys_panel_uids.discard(uid)
+
+
+@mys_update_panel.handle()
+async def _handle_mys_update_panel(event: MessageEvent):
+    result = await _update_panel_from_mys(event)
+    await mys_update_panel.finish(MessageSegment.reply(event.message_id) + result)
 
 
 @check.handle()
@@ -454,13 +570,17 @@ async def _(event: GroupMessageEvent, args: tuple[str, ...] = RegexGroup()):
 async def _(
     bot: Bot,
     event: GroupMessageEvent,
-    args: tuple[str, ...] = RegexGroup(),
+    args: tuple[str, str | None, str, str] = RegexGroup(),
 ):
-    role_name = get_role_name(args[0].strip())
-    metric = args[1]
-    damage_index_text = args[2]
+    role_text, rank_text, metric, damage_index_text = args
+    metric = metric or "评分"
+    role_name = get_role_name(role_text.strip())
     if not role_name:
         return await role_rank.finish()
+    if rank_text and (len(rank_text) != 1 or int(rank_text) > 6):
+        return await role_rank.finish("请输入 0 到 6 的星魂等级。", at_sender=False)
+    rank_filter = int(rank_text) if rank_text else None
+    role_label = f"{role_name}{rank_filter}星魂" if rank_filter is not None else role_name
     if metric == "伤害" and (
         not damage_index_text or int(damage_index_text) < 1
     ):
@@ -477,6 +597,7 @@ async def _(
             player_info_path,
             role_name,
             get_role_dmg,
+            rank_filter=rank_filter,
         )
         if damage_titles:
             damage_items = "\n".join(
@@ -484,15 +605,15 @@ async def _(
                 for index, title in enumerate(damage_titles, start=1)
             )
             return await role_rank.finish(
-                f"请指定{role_name}伤害面板中的项目序号，例如："
-                f"{role_name}伤害排行1\n"
+                f"请指定{role_label}伤害面板中的项目序号，例如："
+                f"{role_label}伤害排行1\n"
                 f"各数字对应的伤害项目：\n{damage_items}",
                 at_sender=False,
             )
         return await role_rank.finish(
-            f"请指定{role_name}伤害面板中的项目序号，例如："
-            f"{role_name}伤害排行1\n"
-            "暂未找到该角色的伤害面板，请先让群成员更新面板后重试。",
+            f"请指定{role_label}伤害面板中的项目序号，例如："
+            f"{role_label}伤害排行1\n"
+            f"暂未找到{role_label}的伤害面板，请先让群成员更新面板后重试。",
             at_sender=False,
         )
     if metric == "评分" and damage_index_text:
@@ -517,11 +638,12 @@ async def _(
         metric,
         damage_calculator=get_role_dmg,
         damage_index=damage_index,
+        rank_filter=rank_filter,
     )
     if not entries:
         if metric == "伤害":
             return await role_rank.finish(
-                f"本群暂无可用于{role_name}第{damage_index}个伤害项目的排行数据，"
+                f"本群暂无可用于{role_label}第{damage_index}个伤害项目的排行数据，"
                 "请确认序号未超出伤害面板范围，并让群成员更新星铁面板。",
                 at_sender=False,
             )
@@ -530,7 +652,7 @@ async def _(
             at_sender=False,
         )
     image = await draw_role_rank_card(
-        f"{role_name}{metric}排行{damage_index or ''}",
+        f"{role_label}{metric}排行{damage_index or ''}",
         role_name,
         event.group_id,
         entries,
@@ -588,7 +710,12 @@ async def gen(event: MessageEvent, uid, role_name, at_user):
     roles_list = player_info.get_roles_list()
     await check_role_avaliable(role_name, roles_list, event)
     role_data = player_info.get_roles_info(role_name)
-    img, score = await draw_role_card(uid, role_data, player_info, __plugin_version__, only_cal=False)
+    panel_ranks = await get_panel_ranks(
+        event, player_info_path, uid, role_name, role_data, get_role_dmg
+    )
+    img, score = await draw_role_card(
+        uid, role_data, player_info, __plugin_version__, only_cal=False, panel_ranks=panel_ranks
+    )
     msg = "" if at_user else check_role(role_name, event, img, score)
     img = image_build(img=img, quality=100, mode="RGB")
     return await get_card.send(  # MessageSegment.reply(event.message_id) +
@@ -640,7 +767,7 @@ def check_role(role_name, event, img, score):
                     else:
                         return f"你仍然是本群最强{role_name}!\n"
                 else:
-                    return f"恭喜你成为本群最菜{role_name}!\n距本群最强{role_name}还有{round(float(role_info_best[0]) - score, 2)}分差距!\n"
+                    return f"恭喜你成为本群最菜{role_name}!\n"
             else:
                 if float(role_info_best[0]) <= score:
                     os.unlink(f"{role_path.parent}/{data[-1]}")
@@ -659,9 +786,9 @@ def check_role(role_name, event, img, score):
                         if old_worst != event.user_id:
                             return Message(f"恭喜你帮助{MessageSegment.at(old_worst)}摆脱最菜{role_name}的头衔!\n")
                         else:
-                            return f"你仍然是本群最菜{role_name}!\n距本群最强{role_name}还有{round(float(role_info_best[0]) - score, 2)}分差距!\n"
+                            return f"你仍然是本群最菜{role_name}!\n"
                     else:
-                        return f"距本群最强{role_name}还有{round(float(role_info_best[0]) - score, 2)}分差距!\n"
+                        return ""
     return ""
 
 

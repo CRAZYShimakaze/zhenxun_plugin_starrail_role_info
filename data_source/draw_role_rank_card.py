@@ -1,94 +1,157 @@
 from __future__ import annotations
 
-import json
 from collections.abc import Mapping
+from functools import lru_cache
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageOps
 
-from ..utils import card_utils
-from ..utils.card_utils import bg_path, get_font, json_path, other_path, weapon_path
-from ..utils.image_utils import draw_center_text, draw_right_text, get_img, load_image
+from ..utils.card_utils import bg_path, get_font, other_path, role_data, weapon_path
+from ..utils.image_utils import get_img, load_image
 from ..utils.rank_utils import RankEntry
-from .draw_artifact_card import draw_qq_logo_mask
 from .draw_role_card import weapon_url
 
+_PLUGIN_DATA = Path(__file__).resolve().parents[1] / "user_data"
+_WIDTH = 1040
+_ROW_START = 230
+_ROW_STEP = 76
+_TEXT = "#edf1f6"
+_MUTED = "#9baabd"
+_PODIUM = ("#f7d589", "#d0e2f5", "#e9aa84")
+_GAME = "崩坏：星穹铁道"
+_RANK_LABEL = "星魂"
+_EQUIPMENT = "光锥"
+_ACCENT = "#bbcafc"
+_HEADER = "#212c4b"
+_STAT_X = (500, 580, 660, 740, 820)
+_STAT_LABELS = {"元素充能效率": "充能效率"}
 
-def _fit_font(
-    draw: ImageDraw.ImageDraw,
-    text: str,
-    max_width: int,
-    preferred: int,
-    minimum: int = 16,
-    font_name: str = "hywh.ttf",
-):
-    max_width = max(1, max_width)
-    for size in range(preferred, minimum - 1, -2):
-        font = get_font(size, font_name)
-        if draw.textlength(text, font=font) <= max_width:
-            return font
-    return get_font(minimum, font_name)
+
+@lru_cache(maxsize=24)
+def _font(size: int, name: str = "hywh.ttf"):
+    return get_font(size, name)
 
 
-def _fit_text(
-    draw: ImageDraw.ImageDraw,
-    text: str,
-    max_width: int,
-    preferred: int,
-    minimum: int = 16,
-    font_name: str = "hywh.ttf",
-) -> tuple[str, object]:
-    font = _fit_font(
-        draw,
-        text,
-        max_width,
-        preferred,
-        minimum=minimum,
-        font_name=font_name,
+def _fit(draw: ImageDraw.ImageDraw, text: str, width: int, font) -> str:
+    if draw.textlength(text, font=font) <= width:
+        return text
+    end = len(text)
+    while end and draw.textlength(text[:end] + "…", font=font) > width:
+        end -= 1
+    return text[:end] + "…"
+
+
+def _line(value: object) -> str:
+    return " ".join(str(value).split())
+
+
+def _panel_background(role_name: str) -> Path:
+    element = next(
+        (
+            role.get("element", "")
+            for role in role_data.values()
+            if role.get("name") == role_name
+        ),
+        "",
     )
-    if draw.textlength(text, font=font) <= max_width:
-        return text, font
-
-    suffix = "..."
-    while text and draw.textlength(text + suffix, font=font) > max_width:
-        text = text[:-1]
-    return (text + suffix if text else suffix), font
+    return Path(bg_path) / f"背景_{element}.png"
 
 
-def _role_element(role_name: str) -> str:
-    character_data = getattr(card_utils, "role_data", {})
-    if isinstance(character_data, Mapping):
-        for metadata in character_data.values():
-            if not isinstance(metadata, Mapping):
-                continue
-            if metadata.get("name") == role_name and isinstance(
-                metadata.get("element"), str
-            ):
-                return metadata["element"]
-
+def _draw_header(
+    image: Image.Image, title: str, role_name: str, subtitle: str, count: int
+) -> None:
+    draw = ImageDraw.Draw(image)
+    header_box = (28, 24, 1013, 180)
+    header = image.crop(header_box)
+    tint = Image.new("RGB", header.size, _HEADER)
+    header_mask = Image.new("L", header.size)
+    ImageDraw.Draw(header_mask).rounded_rectangle(
+        (0, 0, header.width - 1, header.height - 1), radius=22, fill=255
+    )
+    image.paste(Image.blend(header, tint, 0.48), header_box[:2], header_mask)
+    art_path = _PLUGIN_DATA / "res" / "character" / f"{role_name}.png"
     try:
-        data = json.loads(
-            Path(f"{json_path}/characters.json").read_text(encoding="utf-8")
+        with Image.open(art_path) as source:
+            art = source.convert("RGBA")
+        bounds = art.getbbox()
+        if bounds:
+            art = art.crop(bounds)
+            art = ImageOps.fit(
+                art, (370, 154), method=Image.Resampling.LANCZOS, centering=(0.5, 0.23)
+            )
+            fade = Image.linear_gradient("L").rotate(90).resize(art.size)
+            art = Image.composite(art, Image.new("RGBA", art.size), fade)
+            image.paste(art, (633, 25), art.getchannel("A"))
+    except (OSError, ValueError):
+        pass
+    draw.rectangle((50, 45, 53, 66), fill=_ACCENT)
+    draw.text((65, 55), _GAME, font=_font(19), fill=_ACCENT, anchor="lm")
+    draw.text(
+        (48, 103),
+        _fit(draw, _line(title), 630, _font(48, "优设标题黑.ttf")),
+        font=_font(48, "优设标题黑.ttf"),
+        fill=_TEXT,
+        anchor="lm",
+    )
+    context = f"{count} 位玩家"
+    if subtitle:
+        context += f"  ·  {subtitle}"
+    draw.text(
+        (50, 152),
+        _fit(draw, context, 590, _font(18)),
+        font=_font(18),
+        fill=_MUTED,
+        anchor="lm",
+    )
+
+
+async def _load_avatar(qq: int) -> Image.Image | None:
+    try:
+        return await get_img(
+            url=f"http://q1.qlogo.cn/g?b=qq&nk={qq}&s=640",
+            save_path=_PLUGIN_DATA / "qq_logo" / str(qq),
+            size=(50, 50),
+            mode="RGBA",
         )
-    except (OSError, UnicodeError, TypeError, ValueError):
-        data = {}
-    if isinstance(data, Mapping):
-        for metadata in data.values():
-            if not isinstance(metadata, Mapping):
-                continue
-            if metadata.get("name") == role_name and isinstance(
-                metadata.get("element"), str
-            ):
-                return metadata["element"]
-    raise ValueError(f"未找到角色{role_name}的星铁元素元数据")
+    except Exception:
+        # An unavailable QQ avatar should not prevent the board from rendering.
+        return None
 
 
-def _weapon_star(value: object) -> int:
+async def _load_equipment(weapon: Mapping) -> Image.Image | None:
+    icon = str(weapon.get("图标") or "")
+    if not icon:
+        return None
     try:
-        star = int(value)
-    except (TypeError, ValueError):
-        return 1
-    return star if 1 <= star <= 5 else 1
+        star = int(weapon.get("星级") or 0)
+    except (TypeError, ValueError, OverflowError):
+        star = 0
+    star = min(max(star, 1), 5)
+    tile = Image.new("RGBA", (50, 50))
+    try:
+        tile = load_image(f"{other_path}/star{star}.png", size=(50, 50), mode="RGBA")
+    except (OSError, ValueError):
+        pass
+    try:
+        icon_image = await get_img(
+            url=weapon_url.format(icon),
+            size=(50, 50),
+            mode="RGBA",
+            save_path=Path(weapon_path) / f"{Path(icon).name}.png",
+        )
+        tile.alpha_composite(icon_image)
+    except Exception:
+        pass
+    tile.putalpha(
+        Image.composite(tile.getchannel("A"), Image.new("L", tile.size), _tile_mask(8))
+    )
+    return tile
+
+
+def _tile_mask(radius: int) -> Image.Image:
+    mask = Image.new("L", (100, 100))
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, 99, 99), radius=radius * 2, fill=255)
+    return mask.resize((50, 50), Image.Resampling.LANCZOS)
 
 
 async def draw_role_rank_card(
@@ -100,161 +163,171 @@ async def draw_role_rank_card(
     metric: str = "评分",
 ) -> Image.Image:
     if metric not in {"评分", "伤害"}:
-        raise ValueError(f"星铁排行不支持{metric}排行")
+        raise ValueError(f"不支持的排行类型: {metric}")
     entries = entries[:16]
-    boundary = (70, 130)
-    interval_y = 15
-    mask_bottom = load_image(
-        path=f"{other_path}/底遮罩.png",
-        crop=(707, 936, 1024, 1370),
-        mode="RGBA",
+    is_damage = metric == "伤害"
+    damage_titles = (
+        {_line(entry["damage_title"]) for entry in entries if entry.get("damage_title")}
+        if is_damage
+        else set()
     )
-    mask_w, mask_h = mask_bottom.size
-    rows = max(1, (len(entries) + 3) // 4)
-    width = boundary[0] * 2 + mask_w * 4
-    height = boundary[1] * 2 + mask_h * rows + interval_y * (rows - 1) - 50
-    background = load_image(
-        f"{bg_path}/背景_{_role_element(role_name)}.png",
-        size=(width, height),
-        mode="RGBA",
-    )
-    draw = ImageDraw.Draw(background)
-    weapon_backgrounds: dict[int, Image.Image] = {}
-    weapon_icons: dict[str, Image.Image] = {}
+    varied_titles = len(damage_titles) > 1
+    subtitle = ""
+    if is_damage:
+        subtitle = (
+            "各玩家伤害项目见名称下方"
+            if varied_titles
+            else next(iter(damage_titles), "未知项目")
+        )
 
+    height = _ROW_START + len(entries) * _ROW_STEP + 52
+    image = Image.new("RGB", (_WIDTH, height), "#0b111b")
+    try:
+        with Image.open(_panel_background(role_name)) as panel_background:
+            backdrop = ImageOps.fit(
+                panel_background.convert("RGB"),
+                image.size,
+                method=Image.Resampling.LANCZOS,
+                centering=(0.5, 0.15),
+            )
+        image = Image.blend(backdrop, image, 0.57)
+    except (OSError, ValueError):
+        pass
+    _draw_header(image, title, role_name, subtitle, len(entries))
+    draw = ImageDraw.Draw(image)
+    stat_labels = list(
+        dict.fromkeys(label for entry in entries for label, _ in entry["rows"])
+    )
+    for x, label in zip(_STAT_X, stat_labels):
+        draw.text(
+            (x, 207),
+            _STAT_LABELS.get(label, label),
+            font=_font(16),
+            fill=_MUTED,
+            anchor="mm",
+        )
+    for x, label in ((62, "名次"), (412, _EQUIPMENT)):
+        draw.text((x, 207), label, font=_font(16), fill=_MUTED, anchor="mm")
+    draw.text((157, 207), "玩家", font=_font(16), fill=_MUTED, anchor="lm")
+    draw.text(
+        (986, 207),
+        "期望伤害" if is_damage else "评分",
+        font=_font(18),
+        fill=_ACCENT,
+        anchor="rm",
+    )
+
+    avatar_mask = _tile_mask(25)
+    equipment_icons = {}
     for index, entry in enumerate(entries):
-        x = boundary[0] + mask_w * (index % 4)
-        y = boundary[1] + (mask_h + interval_y) * (index // 4)
-        background.alpha_composite(mask_bottom, (x, y))
-        try:
-            avatar = await draw_qq_logo_mask({"QQ": entry["qq"]}, mask_bottom)
-            background.alpha_composite(avatar, (x, y))
-        except Exception:
-            pass
-
-        draw_right_text(
-            draw,
-            f"#{index + 1}",
-            x + mask_w - 18,
-            y + 18,
-            "#ffde6b",
-            get_font(28, "number.ttf"),
+        top = _ROW_START + index * _ROW_STEP
+        center = top + 34
+        rank_color = _PODIUM[index] if index < len(_PODIUM) else _MUTED
+        draw.rounded_rectangle(
+            (28, top, 1012, top + 68),
+            radius=14,
+            fill="#171f2c" if index % 2 == 0 else "#131b27",
         )
-        nickname, nickname_font = _fit_text(
-            draw,
-            str(entry.get("nickname", entry["qq"])),
-            mask_w - 105,
-            38,
-        )
-        draw.text((x + 24, y + 16), nickname, fill="white", font=nickname_font)
-
-        metric_font = get_font(28)
-        draw.text((x + 24, y + 63), metric, fill="#ffde6b", font=metric_font)
-        value_text = (
-            f"{float(entry['value']):,.1f}"
-            if metric == "评分"
-            else f"{float(entry['value']):,.0f}"
-        )
-        value_x = x + 24 + int(draw.textlength(metric, font=metric_font)) + 8
-        value_font = _fit_font(
-            draw,
-            value_text,
-            x + 194 - value_x,
-            30,
-            minimum=12,
-            font_name="number.ttf",
-        )
-        draw.text((value_x, y + 63), value_text, fill="#ffde6b", font=value_font)
-
-        weapon = entry.get("weapon", {})
-        if isinstance(weapon, Mapping) and weapon:
-            star = _weapon_star(weapon.get("星级", 1))
-            if star not in weapon_backgrounds:
-                weapon_backgrounds[star] = load_image(
-                    f"{other_path}/star{star}.png",
-                    size=(100, 100),
-                    mode="RGBA",
-                )
-            background.alpha_composite(
-                weapon_backgrounds[star],
-                (x + 200, y + 67),
+        if index < len(_PODIUM):
+            draw.rounded_rectangle(
+                (29, top + 17, 32, top + 51), radius=2, fill=rank_color
             )
-            icon_name = weapon.get("图标", "")
-            if isinstance(icon_name, str) and icon_name:
-                if icon_name not in weapon_icons:
-                    try:
-                        weapon_icons[icon_name] = await get_img(
-                            url=weapon_url.format(icon_name),
-                            size=(100, 100),
-                            save_path=f"{weapon_path}/{icon_name}.png",
-                            mode="RGBA",
-                        )
-                    except Exception:
-                        pass
-                if icon := weapon_icons.get(icon_name):
-                    background.alpha_composite(icon, (x + 200, y + 67))
-        level_mask = load_image(
-            path=f"{other_path}/等级遮罩.png",
-            size=(98, 30),
-            mode="RGBA",
-        )
-        background.alpha_composite(level_mask, (x + 24, y + 112))
-        draw_center_text(
-            draw,
-            f"星魂{entry.get('rank', 0)}",
-            x + 24,
-            x + 122,
-            y + 113,
-            "black",
-            _fit_font(draw, f"星魂{entry.get('rank', 0)}", 98, 27, minimum=14),
+        draw.text(
+            (62, center),
+            f"{index + 1:02d}",
+            font=_font(24, "tahomabd.ttf"),
+            fill=rank_color,
+            anchor="mm",
         )
 
-        for row_index, (label, row_value) in enumerate(entry.get("rows", ())):
-            row_y = y + 183 + row_index * 52
-            label = str(label)
-            row_value = str(row_value)
+        nickname = _line(entry.get("nickname") or entry["qq"])
+        avatar = await _load_avatar(entry["qq"])
+        if avatar is not None:
+            image.paste(avatar, (95, top + 9), avatar_mask)
+        else:
+            draw.ellipse((95, top + 9, 144, top + 58), fill=_HEADER)
             draw.text(
-                (x + 24, row_y),
-                label,
-                fill="#dfdfdf",
-                font=_fit_font(draw, label, 130, 25),
+                (120, center), nickname[:1], fill=_ACCENT, font=_font(22), anchor="mm"
             )
-            draw_right_text(
-                draw,
-                row_value,
-                x + mask_w - 24,
-                row_y,
-                "white",
-                _fit_font(draw, row_value, 155, 25, minimum=14, font_name="number.ttf"),
+        draw.text(
+            (157, center - 12),
+            _fit(draw, nickname, 220, _font(24)),
+            fill=_TEXT,
+            font=_font(24),
+            anchor="lm",
+        )
+        detail = f"{_RANK_LABEL} {entry.get('rank', 0)}"
+        if varied_titles and entry.get("damage_title"):
+            detail += f"  ·  {_line(entry['damage_title'])}"
+        draw.text(
+            (157, center + 15),
+            _fit(draw, detail, 220, _font(16)),
+            fill=_MUTED,
+            font=_font(16),
+            anchor="lm",
+        )
+
+        weapon = entry.get("weapon") or {}
+        superimposition = str(weapon.get("精炼等级", ""))
+        show_superimposition = is_damage and superimposition in {"1", "2", "3", "4", "5"}
+        equipment_y = center - 7 if show_superimposition else center
+        key = (weapon.get("图标"), weapon.get("星级"), weapon.get("图标链接"))
+        if key not in equipment_icons:
+            equipment_icons[key] = await _load_equipment(weapon)
+        icon = equipment_icons[key]
+        if icon is not None:
+            image.paste(icon, (387, equipment_y - 25), icon.getchannel("A"))
+        else:
+            draw.text((412, equipment_y), "—", font=_font(20), fill=_MUTED, anchor="mm")
+        if show_superimposition:
+            draw.text(
+                (412, top + 60),
+                f"叠影 {superimposition} 阶",
+                font=_font(15),
+                fill=_ACCENT,
+                anchor="mm",
             )
 
-    title, title_font = _fit_text(
-        draw,
-        title,
-        width - 100,
-        96,
-        minimum=36,
-        font_name="优设标题黑.ttf",
-    )
-    draw_center_text(draw, title, 0, width, 5, "white", title_font)
-    if metric == "伤害":
-        damage_titles = list(
-            dict.fromkeys(
-                str(entry["damage_title"])
-                for entry in entries
-                if entry.get("damage_title")
+        stats = dict(entry["rows"])
+        for x, label in zip(_STAT_X, stat_labels):
+            number = str(stats.get(label, "—"))
+            font = _font(18, "tahomabd.ttf")
+            if draw.textlength(number, font=font) > 77:
+                font = _font(15, "tahomabd.ttf")
+            draw.text(
+                (x, center),
+                _fit(draw, number, 77, font),
+                fill=_TEXT,
+                font=font,
+                anchor="mm",
             )
+
+        draw.line((874, top + 17, 874, top + 51), fill="#303d50")
+        value = float(entry["value"])
+        value_text = f"{value:,.0f}" if is_damage else f"{value:,.1f}"
+        value_font = _font(28, "tahomabd.ttf")
+        while (
+            value_font.size > 12 and draw.textlength(value_text, font=value_font) > 104
+        ):
+            value_font = _font(value_font.size - 1, "tahomabd.ttf")
+        draw.text(
+            (986, center),
+            _fit(draw, value_text, 104, value_font),
+            fill=_ACCENT,
+            font=value_font,
+            anchor="rm",
         )
-        footer = f"group:{group_id} | {'/'.join(damage_titles) or '未知项目'} | v{plugin_version}"
-    else:
-        footer = f"group:{group_id} | v{plugin_version}"
-    footer, footer_font = _fit_text(
-        draw,
-        footer,
-        width - 100,
-        46,
-        minimum=24,
-        font_name="优设标题黑.ttf",
+
+    footer_y = height - 30
+    draw.line((29, footer_y - 14, 1011, footer_y - 14), fill="#283442")
+    draw.text(
+        (29, footer_y + 3), f"群 {group_id}", font=_font(15), fill=_MUTED, anchor="lm"
     )
-    draw_center_text(draw, footer, 0, width, height - 70, "white", footer_font)
-    return background.convert("RGB")
+    draw.text(
+        (1011, footer_y + 3),
+        f"v{plugin_version}",
+        font=_font(15),
+        fill=_MUTED,
+        anchor="rm",
+    )
+    return image

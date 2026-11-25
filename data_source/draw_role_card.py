@@ -50,10 +50,10 @@ element_url = (
     "https://raw.githubusercontent.com/Mar-7th/StarRailRes/master/icon/element/{}.png"
 )
 role_url = "https://raw.githubusercontent.com/Mar-7th/StarRailRes/master/image/character_portrait/{}.png"
-BIG_GRADUATION_RANKS = {"ACE", "ACE*"}
+BIG_GRADUATION_RANKS = {"ACE", "MAX"}
 
 
-async def draw_role_card(uid, data, player_info, plugin_version, only_cal):
+async def draw_role_card(uid, data, player_info, plugin_version, only_cal, *, panel_ranks=None):
     artifact_pk = player_info.data["遗器榜单"]
     artifact_all = player_info.data["遗器列表"]
     if not only_cal:
@@ -65,21 +65,22 @@ async def draw_role_card(uid, data, player_info, plugin_version, only_cal):
         except Exception as e:
             print(f"dmg error {e}")
             dmg_img = None
-        if dmg_img:
-            dmg_img = draw_dmg_pic(dmg_img)
-            bg = Image.new("RGBA", (1080, 1920 + dmg_img.size[1] + 20), (0, 0, 0, 0))
-            bg_card_center = bg_card.crop((0, 730, 1080, 1377)).resize(
-                (1080, dmg_img.size[1] + 667)
-            )
+        damage = draw_dmg_pic(dmg_img) if dmg_img else None
+        damage_height = damage.height + 20 if damage else 0
+        rank_height = panel_ranks.height + 20 if panel_ranks else 0
+        extra_height = damage_height + rank_height
+        if extra_height:
+            bg = Image.new("RGBA", (1080, 1920 + extra_height), (0, 0, 0, 0))
             bg.alpha_composite(bg_card.crop((0, 0, 1080, 730)), (0, 0))
-            bg.alpha_composite(bg_card_center, (0, 730))
             bg.alpha_composite(
-                bg_card.crop((0, 1377, 1080, 1920)), (0, dmg_img.size[1] + 1397)
+                bg_card.crop((0, 730, 1080, 1377)).resize((1080, 647 + extra_height)),
+                (0, 730),
             )
-            bg.alpha_composite(dmg_img, (71, 1846))
+            bg.alpha_composite(bg_card.crop((0, 1377, 1080, 1920)), (0, 1377 + extra_height))
+            if damage:
+                bg.alpha_composite(damage, (71, 1846))
         else:
-            bg = Image.new("RGBA", (1080, 1920), (0, 0, 0, 0))
-            bg.alpha_composite(bg_card, (0, 0))
+            bg = bg_card.copy()
         # 立绘
         role_pic = f"{char_pic_path}/{data['名称']}.png"
         role_pic = await get_img(
@@ -253,6 +254,8 @@ async def draw_role_card(uid, data, player_info, plugin_version, only_cal):
 
         base_icon_grey = load_image(f"{outline_path}/图标_灰.png", mode="RGBA")
         skill_rows = data["行迹"]
+        if str(data["角色ID"]) == "1511":
+            skill_rows = [skill for skill in skill_rows if skill["名称"] != "欢愉技"]
         skill_spacing = 93 if len(skill_rows) > 4 else 117
         for i, skill in enumerate(skill_rows):
             bg.alpha_composite(base_icon.resize((83, 90)), (565 + skill_spacing * i, 253 + 495))
@@ -502,6 +505,11 @@ async def draw_role_card(uid, data, player_info, plugin_version, only_cal):
     if total_cnt != 6:
         no_list = "*"
     if not only_cal:
+        if panel_ranks:
+            bg.alpha_composite(
+                panel_ranks.render(total_all, "遗器评分", other_path, get_font),
+                (71, 1846 + damage_height),
+            )
         # 遗器评分
         if total_cnt and total_all <= 55 * total_cnt:
             # score_ave = total_all / total_cnt
@@ -529,9 +537,9 @@ async def draw_role_card(uid, data, player_info, plugin_version, only_cal):
                 else "D"
             )
             total_rank = (
-                "ACE*"
+                "MAX"
                 if total_all >= 264
-                else "ACE*"
+                else "ACE"
                 if total_all >= 231
                 else "SSS"
                 if total_all >= 198
@@ -557,32 +565,34 @@ async def draw_role_card(uid, data, player_info, plugin_version, only_cal):
             fill="#afafaf",
             font=get_font(50),
         )
-        rank_icon = load_image(f"{other_path}/评分{total_rank[0]}.png", mode="RGBA")
         x_offset = 204 + 440 - 20
         y_offset = -193 - 110 + 3 + 3 - 33
         score_x_offset = 204 + 440
         score_y_offset = -193 - 110 + 3 - 33
 
-        if total_rank in ["ACE", "ACE*"]:
-            rank_icon = load_image(
-                f"{other_path}/ACE-A.png", mode="RGBA", size=(55, 73)
-            )
-            bg.alpha_composite(rank_icon, (95 + x_offset, 967 + y_offset))
-            rank_icon = load_image(
-                f"{other_path}/ACE-C.png", mode="RGBA", size=(55, 73)
-            )
-            bg.alpha_composite(rank_icon, (145 + x_offset, 967 + y_offset))
-            rank_icon = load_image(
-                f"{other_path}/ACE-E.png", mode="RGBA", size=(55, 73)
-            )
-            bg.alpha_composite(rank_icon, (195 + x_offset, 967 + y_offset))
+        if total_rank in ["ACE", "MAX"]:
+            rank_font = get_font(76, "number.ttf")
+            rank_color = "#e85656" if total_rank == "MAX" else "#c05250"
+            rank_stroke = 1 if total_rank == "MAX" else 0
+            rank_bounds = bg_draw.textbbox((0, 0), total_rank, font=rank_font, stroke_width=rank_stroke)
+            rank_width = rank_bounds[2] - rank_bounds[0]
+            score_x = max(250 + score_x_offset, 95 + x_offset + rank_width + 10)
             bg_draw.text(
-                (250 + score_x_offset, 974 + score_y_offset),
+                (95 + x_offset - rank_bounds[0], 967 + y_offset - rank_bounds[1]),
+                total_rank,
+                fill=rank_color,
+                font=rank_font,
+                stroke_width=rank_stroke,
+                stroke_fill=rank_color,
+            )
+            bg_draw.text(
+                (score_x, 985 + score_y_offset),
                 str(total_int),
                 fill="white",
-                font=get_font(60, "number.ttf"),
+                font=get_font(48, "number.ttf"),
             )
         elif len(total_rank) == 3:
+            rank_icon = load_image(f"{other_path}/评分{total_rank[0]}.png", mode="RGBA")
             bg.alpha_composite(rank_icon, (95 + x_offset, 967 + y_offset))
             bg.alpha_composite(rank_icon, (145 + x_offset, 967 + y_offset))
             bg.alpha_composite(rank_icon, (195 + x_offset, 967 + y_offset))
@@ -593,6 +603,7 @@ async def draw_role_card(uid, data, player_info, plugin_version, only_cal):
                 font=get_font(60, "number.ttf"),
             )
         elif len(total_rank) == 2:
+            rank_icon = load_image(f"{other_path}/评分{total_rank[0]}.png", mode="RGBA")
             bg.alpha_composite(rank_icon, (125 + x_offset - 11, 967 + y_offset))
             bg.alpha_composite(rank_icon, (175 + x_offset - 11, 967 + y_offset))
             bg_draw.text(
@@ -602,6 +613,7 @@ async def draw_role_card(uid, data, player_info, plugin_version, only_cal):
                 font=get_font(60, "number.ttf"),
             )
         else:
+            rank_icon = load_image(f"{other_path}/评分{total_rank[0]}.png", mode="RGBA")
             bg.alpha_composite(rank_icon, (143 + x_offset - 18, 967 + y_offset))
             bg_draw.text(
                 (217 + score_x_offset, 974 + score_y_offset),

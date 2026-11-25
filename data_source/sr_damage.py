@@ -500,7 +500,9 @@ def _runner_failure_status(status: object) -> str:
     return "rule_failed"
 
 
-def get_role_dmg_status(data: Mapping[str, object]) -> dict[str, Any]:
+def get_role_dmg_status(
+    data: Mapping[str, object], *, default_only: bool = False
+) -> dict[str, Any]:
     """Run the pinned Miao SR rule and return an auditable result envelope.
 
     Status values are deliberately machine-readable, including
@@ -548,6 +550,7 @@ def get_role_dmg_status(data: Mapping[str, object]) -> dict[str, Any]:
             rule_name,
             role,
             enemy_level=int(_finite(role.get("敌人等级"), 103)),
+            default_only=default_only,
         )
     except (
         ArithmeticError,
@@ -593,16 +596,18 @@ def get_role_dmg_status(data: Mapping[str, object]) -> dict[str, Any]:
     }
 
 
-def get_role_dmg(data: Mapping[str, object]) -> dict[str, tuple[str, ...]] | None:
+def get_role_dmg(
+    data: Mapping[str, object], *, default_only: bool = False
+) -> dict[str, tuple[str, ...]] | None:
     """Return calculated damage for the panel renderer, or ``None`` on failure."""
-    result = get_role_dmg_status(data)
+    result = get_role_dmg_status(data, default_only=default_only)
     if result.get("status") != "success":
         return None
     damage = result.get("damage")
     if not isinstance(damage, dict):
         return None
     buffs = result.get("buffs")
-    if isinstance(buffs, tuple) and buffs:
+    if not default_only and isinstance(buffs, tuple) and buffs:
         damage = dict(damage)
         damage["额外说明"] = buffs
     return damage

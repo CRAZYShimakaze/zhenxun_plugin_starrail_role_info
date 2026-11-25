@@ -204,7 +204,7 @@ def get_artifact_score(effective, artifact, role_info, pos_idx):
         "ACE" if all_score > 43.7 else "SSS" if all_score > 37.8 else "SS" if all_score > 33.5 else "S" if all_score > 29.1 else "A" if all_score > 23.3 else "B" if all_score > 17.5 else "C" if all_score > 11.6 else "D"
     )
     calc_rank_str = (
-        "ACE*"
+        "MAX"
         if all_score >= 44
         else "ACE"
         if all_score >= 38.5

@@ -14,7 +14,11 @@ git clone https://github.com/CRAZYShimakaze/zhenxun_plugin_starrail_role_info.gi
 
 更新时在 `zhenxun/plugins/starrail_role_info` 目录执行 `git pull --ff-only`。
 
+需同步同级 `plugin_utils/panel_ranks.py`、`plugin_utils/mys_panel_sync.py`；米游社更新另需支持 `get_starrail_character_details` 的 `mys_sign` 插件。
+
 ## 使用
+
+- 米游社更新星铁面板（先扫码登录，更新账号下角色及当前装备）
 
 - 星铁绑定uidXXXX / 绑定星铁uidXXXX / 崩铁绑定uidXXXX / 绑定崩铁uidXXXX
 - 星铁解绑 (别名: 崩铁解绑)
@@ -25,8 +29,9 @@ git clone https://github.com/CRAZYShimakaze/zhenxun_plugin_starrail_role_info.gi
 - 他的星铁角色@CRAZYShimakaze (别名: 他的崩铁角色)
 - 最强XX / 群最强XX (例:最强希儿；群聊使用)
 - 最菜XX / 群最菜XX (群聊使用)
-- XX评分排行 / XX评分榜单 (仅群聊，不带序号)
+- XX排行 / XX评分排行 / XX评分榜单 (仅群聊，默认查评分，不带序号)
 - XX伤害排行N / XX伤害榜单N (仅群聊，N 为从 1 开始的伤害项目序号)
+- 伤害排行可按星魂筛选，例如：希儿0星魂伤害排行1（也支持「0命」）
 - 遗器榜单 (别名: 遗器排行)
 - 群遗器榜单 (别名: 群遗器排行)
 - 重置最强XX (仅超级用户群聊可用，例:重置最强希儿)
@@ -37,11 +42,13 @@ git clone https://github.com/CRAZYShimakaze/zhenxun_plugin_starrail_role_info.gi
 ## 评分、毕业与排行
 
 - 角色卡中的总评分是角色遗器总分，按本地 `res/json_data/score.json` 的角色有效词条权重计算；光锥不计入遗器评分。数据不完整时面板返回的评分会带 `*`，不会参与群内最强/最菜记录。
-- 单件遗器评级由本地遗器主词条、副词条和强化数据计算。`ACE`、`ACE*` 计入大毕业遗器，`SSS` 计入小毕业遗器；个人遗器榜单会显示这两个计数，最多保留评分最高的 20 件遗器。
+- 单件遗器评级由本地遗器主词条、副词条和强化数据计算。`ACE`、`MAX` 计入大毕业遗器，`SSS` 计入小毕业遗器；个人遗器榜单会显示这两个计数，最多保留评分最高的 20 件遗器。
 - `XX评分排行` 读取群成员实时昵称、`qq2uid.json` 的 UID 映射和本地 `{uid}.json` 角色缓存中的已保存评分；按评分降序（同分按 QQ 升序）取前 16 名，不调用外部面板接口，也不保存独立榜单。
 - 伤害排行命令中的 N 对应角色伤害表从上到下的第 N 个伤害项目，不计 `额外说明` 行；伤害榜单按该项目的期望伤害排序。伤害结果在命令执行时由当前角色缓存重新计算，缓存中的规则或属性不完整时该成员会被跳过。
 
 ## 伤害计算与数据
+
+- 米游社更新复用扫码账号，优先使用账号内已绑定 UID；多 UID 无法确定时需先绑定。更新后重建遗器评分与榜单；获取失败保留旧缓存，触发验证时按提示完成验证码。
 
 - 首次查询或显式更新时按 `enka.network`、`mihomo.me` 顺序获取漫游签证数据，并写入插件目录下的 UID 缓存；普通角色面板查询优先读取已有缓存，`更新/刷新...面板` 才会强制重新获取。
 - 面板伤害计算使用插件内置的固定 Miao-Plugin 星铁规则快照及 Python runtime（revision: `32ba00879a05c76cff84eab3709483daf123ac89`），读取角色、行迹、星魂、光锥和遗器等缓存字段；不依赖运行时 Node 或外部 Miao-Plugin checkout。
@@ -58,6 +65,12 @@ git clone https://github.com/CRAZYShimakaze/zhenxun_plugin_starrail_role_info.gi
 * [StarRailRes](https://github.com/Mar-7th/StarRailRes)的数据资源
 
 ## 更新
+
+**2026/11/25**[v1.3.16]
+
+1. 新增「米游社更新星铁面板」，支持账号角色、装备同步及评分榜单重建
+2. 支持星铁专用验证码及强化角色技能 ID；强化形态暂仅展示属性和遗器评分
+3. 排行改为每位玩家一行，支持默认评分排行、星魂筛选及面板内群排名图，最高评级改为 MAX
 
 **2026/11/16**[v1.3.15]
 

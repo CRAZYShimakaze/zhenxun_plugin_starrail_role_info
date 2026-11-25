@@ -73,12 +73,19 @@ def select_damage_metric(
     return title, expected, critical
 
 
+def _rank_level(role_data: Mapping[str, object]) -> int | None:
+    ranks = role_data.get("星魂")
+    return len(ranks) if isinstance(ranks, list) else None
+
+
 def collect_damage_titles(
     members: Iterable[Mapping[str, object]],
     uid_map: Mapping[str, object],
     player_info_dir: str | Path,
     role_name: str,
     damage_calculator: DamageCalculator,
+    *,
+    rank_filter: int | None = None,
 ) -> list[str]:
     """Find the rendered damage item names for one cached group role."""
     if not isinstance(uid_map, Mapping):
@@ -109,6 +116,8 @@ def collect_damage_titles(
         roles = payload.get("角色") if isinstance(payload, Mapping) else None
         role_data = roles.get(role_name) if isinstance(roles, Mapping) else None
         if not isinstance(role_data, Mapping):
+            continue
+        if rank_filter is not None and _rank_level(role_data) != rank_filter:
             continue
         try:
             damage = damage_calculator(role_data)
@@ -172,8 +181,6 @@ def build_rank_entry(
         ),
     ]
 
-    constellations = role_data.get("星魂")
-    rank = len(constellations) if isinstance(constellations, list) else 0
     light_cone = role_data.get("光锥")
     weapon: dict[str, object] = {}
     if isinstance(light_cone, Mapping):
@@ -185,11 +192,13 @@ def build_rank_entry(
                 else ""
             ),
         }
+        if metric == "伤害":
+            weapon["精炼等级"] = light_cone.get("精炼等级")
 
     return {
         "qq": qq,
         "nickname": nickname,
-        "rank": rank,
+        "rank": _rank_level(role_data) or 0,
         "value": value,
         "rows": rows,
         "weapon": weapon,
@@ -214,6 +223,8 @@ def collect_role_rank_entries(
     damage_calculator: DamageCalculator | None = None,
     damage_index: int | None = None,
     limit: int = 16,
+    *,
+    rank_filter: int | None = None,
 ) -> list[RankEntry]:
     """Collect, validate, and stably sort one role's group ranking."""
     if (
@@ -256,6 +267,12 @@ def collect_role_rank_entries(
         roles = payload.get("角色")
         role_data = roles.get(role_name) if isinstance(roles, Mapping) else None
         if not isinstance(role_data, Mapping):
+            continue
+        if (
+            metric == "伤害"
+            and rank_filter is not None
+            and _rank_level(role_data) != rank_filter
+        ):
             continue
         try:
             damage = damage_calculator(role_data) if metric == "伤害" and damage_calculator else None

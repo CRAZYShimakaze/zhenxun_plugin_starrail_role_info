@@ -121,23 +121,26 @@ def draw_dmg_pic(dmg: dict[str, tuple[str, ...]]) -> Image.Image:
     buff_rows = []
     for note in notes:
         source, effect = _split_buff(note)
-        effect_lines = _wrap_note(
-            measure,
-            effect,
-            buff_font,
-            IMAGE_WIDTH - BUFF_LABEL_WIDTH - 32,
-        ) or [""]
-        row_height = max(
-            60,
-            len(effect_lines) * BUFF_LINE_HEIGHT + BUFF_ROW_PADDING,
-        )
         source_font = _fit_font(
             measure,
             source,
             "hywh.ttf",
-            BUFF_LABEL_WIDTH - 28,
+            BUFF_LABEL_WIDTH - 32,
             initial=BUFF_FONT_SIZE,
-            minimum=16,
+            minimum=20,
+        )
+        if not effect or measure.textlength(source, font=source_font) > BUFF_LABEL_WIDTH - 32:
+            source, effect = "", str(note).strip()
+        effect_left = BUFF_LABEL_WIDTH + 16 if source else 16
+        effect_lines = _wrap_note(
+            measure,
+            effect,
+            buff_font,
+            IMAGE_WIDTH - effect_left - 16,
+        ) or [""]
+        row_height = max(
+            60,
+            len(effect_lines) * BUFF_LINE_HEIGHT + BUFF_ROW_PADDING,
         )
         buff_rows.append((source, effect_lines, source_font, row_height))
 
@@ -269,30 +272,32 @@ def draw_dmg_pic(dmg: dict[str, tuple[str, ...]]) -> Image.Image:
         draw.line((0, top, IMAGE_WIDTH, top), (255, 255, 255, 75), 2)
         for source, effect_lines, source_font, row_height in buff_rows:
             bottom = top + row_height
-            draw.line(
-                (BUFF_LABEL_WIDTH, top, BUFF_LABEL_WIDTH, bottom),
-                (255, 255, 255, 75),
-                2,
-            )
-            source_width = draw.textlength(source, font=source_font)
-            source_top = top + (row_height - source_font.size) / 2 - 3
-            draw.text(
-                (BUFF_LABEL_WIDTH - 16 - source_width, source_top),
-                source,
-                fill=BUFF_ACCENT_COLOR,
-                font=source_font,
-            )
+            if source:
+                draw.line(
+                    (BUFF_LABEL_WIDTH, top, BUFF_LABEL_WIDTH, bottom),
+                    (255, 255, 255, 75),
+                    2,
+                )
+                draw.text(
+                    (BUFF_LABEL_WIDTH - 16, top + row_height / 2),
+                    source,
+                    fill=BUFF_ACCENT_COLOR,
+                    font=source_font,
+                    anchor="rm",
+                )
             text_height = len(effect_lines) * BUFF_LINE_HEIGHT
-            text_top = top + (row_height - text_height) / 2 + 3
+            text_top = top + (row_height - text_height + BUFF_LINE_HEIGHT) / 2
+            effect_left = BUFF_LABEL_WIDTH + 16 if source else 16
             for offset, line in enumerate(effect_lines):
                 draw.text(
                     (
-                        BUFF_LABEL_WIDTH + 16,
+                        effect_left,
                         text_top + offset * BUFF_LINE_HEIGHT,
                     ),
                     line,
                     fill="white",
                     font=buff_font,
+                    anchor="lm",
                 )
             draw.line(
                 (0, bottom, IMAGE_WIDTH, bottom),
