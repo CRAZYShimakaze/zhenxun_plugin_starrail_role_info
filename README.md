@@ -14,7 +14,7 @@ git clone https://github.com/CRAZYShimakaze/zhenxun_plugin_starrail_role_info.gi
 
 更新时在 `zhenxun/plugins/starrail_role_info` 目录执行 `git pull --ff-only`。
 
-需同步同级 `plugin_utils/panel_ranks.py`、`plugin_utils/mys_panel_sync.py`；米游社更新另需支持 `get_starrail_character_details` 的 `mys_sign` 插件。
+米游社更新需支持 `get_starrail_character_details` 的 `mys_sign` 插件。
 
 ## 使用
 
@@ -65,6 +65,10 @@ git clone https://github.com/CRAZYShimakaze/zhenxun_plugin_starrail_role_info.gi
 * [StarRailRes](https://github.com/Mar-7th/StarRailRes)的数据资源
 
 ## 更新
+
+**2026/11/25**[v1.3.17]
+
+1. 群内排名与面板同步辅助逻辑移入插件，安装与更新无需额外共享模块
 
 **2026/11/25**[v1.3.16]
 

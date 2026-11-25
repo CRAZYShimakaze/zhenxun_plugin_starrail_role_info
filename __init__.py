@@ -30,7 +30,7 @@ from zhenxun.configs.utils import PluginExtraData
 from zhenxun.utils.enum import PluginType
 
 # 金币扣费装饰器已停用
-from ..plugin_utils.panel_ranks import get_panel_ranks
+from .utils.panel_ranks import get_panel_ranks
 from .data_source.draw_artifact_card import draw_artifact_card
 from .data_source.damage_cal import get_role_dmg
 from .data_source.draw_recommend_card import gen_artifact_recommend
@@ -76,7 +76,7 @@ __plugin_meta__ = PluginMetadata(
     homepage="https://github.com/CRAZYShimakaze/zhenxun_plugin_starrail_role_info",
     extra=PluginExtraData(
         author="CRAZYSHIMAKAZE",
-        version="1.3.16",
+        version="1.3.17",
         plugin_type=PluginType.NORMAL,
     ).to_dict(),
 )
