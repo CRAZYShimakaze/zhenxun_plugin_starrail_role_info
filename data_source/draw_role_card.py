@@ -571,25 +571,18 @@ async def draw_role_card(uid, data, player_info, plugin_version, only_cal, *, pa
         score_y_offset = -193 - 110 + 3 - 33
 
         if total_rank in ["ACE", "MAX"]:
-            rank_font = get_font(76, "number.ttf")
-            rank_color = "#e85656" if total_rank == "MAX" else "#c05250"
-            rank_stroke = 1 if total_rank == "MAX" else 0
-            rank_bounds = bg_draw.textbbox((0, 0), total_rank, font=rank_font, stroke_width=rank_stroke)
-            rank_width = rank_bounds[2] - rank_bounds[0]
-            score_x = max(250 + score_x_offset, 95 + x_offset + rank_width + 10)
+            letters = (("A", "C", "E") if total_rank == "ACE" else ("M", "A", "X"))
+            positions = (95, 160, 220) if total_rank == "MAX" else (95, 145, 195)
+            for letter, x in zip(letters, positions):
+                icon_name = f"ACE-{letter}.png" if letter in "ACE" else f"MAX-{letter}.png"
+                size = (60, 73) if letter == "M" else (55, 73)
+                rank_icon = load_image(f"{other_path}/{icon_name}", mode="RGBA", size=size)
+                bg.alpha_composite(rank_icon, (x + x_offset, 967 + y_offset))
             bg_draw.text(
-                (95 + x_offset - rank_bounds[0], 967 + y_offset - rank_bounds[1]),
-                total_rank,
-                fill=rank_color,
-                font=rank_font,
-                stroke_width=rank_stroke,
-                stroke_fill=rank_color,
-            )
-            bg_draw.text(
-                (score_x, 985 + score_y_offset),
-                str(total_int),
-                fill="white",
-                font=get_font(48, "number.ttf"),
+                ((280 if total_rank == "MAX" else 250) + score_x_offset,
+                 (985 if total_rank == "MAX" else 974) + score_y_offset),
+                str(total_int), fill="white",
+                font=get_font(44 if total_rank == "MAX" else 60, "number.ttf"),
             )
         elif len(total_rank) == 3:
             rank_icon = load_image(f"{other_path}/评分{total_rank[0]}.png", mode="RGBA")

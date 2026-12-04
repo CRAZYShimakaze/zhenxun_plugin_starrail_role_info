@@ -60,6 +60,7 @@ async def draw_role_pic(uid: str, role_dict: dict | list, player_info):
     role_list = sorted(
         role_list,
         key=lambda x: (
+            float(player_info.get_roles_info(x).get("评分") or 0),
             player_info.get_roles_info(x)["等级"],
             -[
                 "Warrior",

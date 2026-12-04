@@ -14,11 +14,12 @@ git clone https://github.com/CRAZYShimakaze/zhenxun_plugin_starrail_role_info.gi
 
 更新时在 `zhenxun/plugins/starrail_role_info` 目录执行 `git pull --ff-only`。
 
-米游社更新需支持 `get_starrail_character_details` 的 `mys_sign` 插件。
+米游社更新和战绩查询需要同级 `mys_sign` 插件；战绩图片使用 `nonebot_plugin_htmlrender` 渲染。
 
 ## 使用
 
 - 米游社更新星铁面板（先扫码登录，更新账号下角色及当前装备）
+- 混沌 / 混沌回忆、虚构 / 虚构叙事、末日 / 末日幻影、异相 / 异相仲裁（可在前后加「本期」「上期」，如「混沌上期」）
 
 - 星铁绑定uidXXXX / 绑定星铁uidXXXX / 崩铁绑定uidXXXX / 绑定崩铁uidXXXX
 - 星铁解绑 (别名: 崩铁解绑)
@@ -39,8 +40,11 @@ git clone https://github.com/CRAZYShimakaze/zhenxun_plugin_starrail_role_info.gi
 
 绑定 UID 必须是首位为 1-9 的 9 位数字；已有绑定时需先解绑再更换。更新同一 UID 有 60 秒冷却，`检查星铁面板更新` 会读取远程版本和更新说明。
 
+战绩查询先发送「扫码登录」，优先使用已绑定的星铁 UID；多角色无法确定时请先绑定。可加「星铁」「崩铁」或「查询」前缀，例如「查询星铁上期虚构」。图片展示接口返回的星数、关卡和队伍；接口没有的记录不会补造。
+
 ## 评分、毕业与排行
 
+- 面板内的「缓存排名」统计机器人缓存中的全部 UID 角色数据，包括未绑定 QQ 的缓存；曲线展示装备评分及默认伤害分布，不受当前群成员范围限制。群聊排行命令仍按当前群成员统计。
 - 角色卡中的总评分是角色遗器总分，按本地 `res/json_data/score.json` 的角色有效词条权重计算；光锥不计入遗器评分。数据不完整时面板返回的评分会带 `*`，不会参与群内最强/最菜记录。
 - 单件遗器评级由本地遗器主词条、副词条和强化数据计算。`ACE`、`MAX` 计入大毕业遗器，`SSS` 计入小毕业遗器；个人遗器榜单会显示这两个计数，最多保留评分最高的 20 件遗器。
 - `XX评分排行` 读取群成员实时昵称、`qq2uid.json` 的 UID 映射和本地 `{uid}.json` 角色缓存中的已保存评分；按评分降序（同分按 QQ 升序）取前 16 名，不调用外部面板接口，也不保存独立榜单。
@@ -65,6 +69,12 @@ git clone https://github.com/CRAZYShimakaze/zhenxun_plugin_starrail_role_info.gi
 * [StarRailRes](https://github.com/Mar-7th/StarRailRes)的数据资源
 
 ## 更新
+
+**2026/12/04**[v1.3.18]
+
+1. 新增混沌、虚构、末日和异相战绩图片查询，支持本期与上期
+2. 面板排名统计全部本地缓存，优化评分图标，更新图优先按评分排序
+3. 缓存改用原子写入，忽略本地 user_data 数据
 
 **2026/11/25**[v1.3.17]
 
