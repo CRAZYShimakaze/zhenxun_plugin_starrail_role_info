@@ -124,7 +124,7 @@ def test_html_escapes_text_and_rejects_untrusted_images():
 
 
 def test_handler_passes_period_and_always_closes_api():
-    source = ast.parse((PLUGIN / "__init__.py").read_text(encoding="utf-8"))
+    source = ast.parse((PLUGIN / "mys_commands.py").read_text(encoding="utf-8"))
     handler = next(n for n in source.body if isinstance(n, ast.AsyncFunctionDef) and n.name == "_query_battle_record")
     state = SimpleNamespace(calls=[], closed=False, sent=[], report=None)
 

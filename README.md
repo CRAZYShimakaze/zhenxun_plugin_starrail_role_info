@@ -70,6 +70,11 @@ git clone https://github.com/CRAZYShimakaze/zhenxun_plugin_starrail_role_info.gi
 
 ## 更新
 
+**2026/12/10**[v1.3.19]
+
+1. 绑定 UID 后显示使用示例，重复解绑可安全执行。
+2. 拆分绑定、群角色排行、米游社和装备命令模块。
+
 **2026/12/04**[v1.3.18]
 
 1. 新增混沌、虚构、末日和异相战绩图片查询，支持本期与上期

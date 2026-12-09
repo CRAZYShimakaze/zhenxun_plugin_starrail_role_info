@@ -2,7 +2,6 @@ import copy
 from datetime import datetime
 import math
 import os
-from pathlib import Path
 import random
 import re
 import shutil
@@ -31,11 +30,18 @@ from zhenxun.services.log import logger
 from zhenxun.utils.enum import PluginType
 
 # 金币扣费装饰器已停用
-from .battle_records import BATTLE_COMMAND_PATTERN, build_battle_report, parse_battle_command
+from . import equipment_commands
+from .mys_commands import (
+    mys_update_panel,
+    battle_record,
+    _query_battle_record,
+    _update_panel_from_mys,
+)
+from .group_role_cards import check_role, group_role_message
+from .binding import bind_uid, get_uid, unbind_uid
 from .utils.panel_ranks import get_panel_ranks
 from .data_source.draw_artifact_card import draw_artifact_card
 from .data_source.damage_cal import get_role_dmg
-from .data_source.draw_recommend_card import gen_artifact_recommend
 from .data_source.draw_role_card import draw_role_card
 from .data_source.draw_role_rank_card import draw_role_rank_card
 from .data_source.draw_update_card import draw_role_pic
@@ -79,7 +85,7 @@ __plugin_meta__ = PluginMetadata(
     homepage="https://github.com/CRAZYShimakaze/zhenxun_plugin_starrail_role_info",
     extra=PluginExtraData(
         author="CRAZYSHIMAKAZE",
-        version="1.3.18",
+        version="1.3.19",
         plugin_type=PluginType.NORMAL,
     ).to_dict(),
 )
@@ -130,182 +136,15 @@ check = on_command("srck", permission=SUPERUSER, priority=4, block=True)
 
 client = httpx.AsyncClient(timeout=120)
 
-mys_update_panel = on_command("米游社更新星铁面板", priority=3, block=True)
-battle_record = on_regex(BATTLE_COMMAND_PATTERN, priority=3, block=True)
-_battle_record_inflight: set[int] = set()
-_mys_panel_users: set[int] = set()
-_mys_panel_uids: set[str] = set()
-
-
-async def _query_battle_record(event: MessageEvent) -> str | MessageSegment:
-    query = parse_battle_command(event.get_plaintext())
-    if query is None:
-        return "请使用「混沌」「虚构」「末日」或「异相」，可加「上期」"
-    if event.user_id in _battle_record_inflight:
-        return "你的星铁战绩正在查询中，请稍候"
-    try:
-        from ..mys_sign.data_store import load_user
-        from ..mys_sign.mys_api import MysAPI
-        from .mys_sync import get_uid_binding, select_starrail_role
-
-        user = load_user(event.user_id)
-        if not user:
-            return "请先发送「扫码登录」绑定米游社账号"
-        role = select_starrail_role(user, get_uid_binding(event.user_id))
-    except ValueError as error:
-        return str(error)
-    except Exception:
-        return "读取米游社登录状态或星铁绑定信息失败，请稍后重试"
-
-    async def notify_captcha(link: str) -> None:
-        await battle_record.send(
-            MessageSegment.reply(event.message_id)
-            + "查询星铁战绩需要完成验证码，请在 3 分钟内打开链接：\n"
-            + link
-            + "\n验证完成后将自动继续查询"
-        )
-
-    _battle_record_inflight.add(event.user_id)
-    try:
-        await battle_record.send(MessageSegment.reply(event.message_id) + "正在查询米游社战绩，请稍候…")
-        api = MysAPI()
-        try:
-            data = await api.get_starrail_battle_records(
-                user,
-                uid=str(role["game_uid"]),
-                region=str(role["region"]),
-                kind=query.kind,
-                schedule_type=query.schedule_type,
-                captcha_notifier=notify_captcha,
-            )
-        finally:
-            await api.close()
-        report = build_battle_report(
-            query.kind, data,
-            uid=str(role["game_uid"]),
-            nickname=str(role.get("nickname") or "开拓者"),
-            schedule_type=query.schedule_type,
-        )
-        try:
-            from .battle_render import render_battle_report
-
-            image = await render_battle_report(report)
-        except Exception as error:
-            logger.warning(f"星铁战绩图片生成失败: kind={query.kind}, error={type(error).__name__}")
-            if report["empty_message"]:
-                return report["empty_message"]
-            metrics = "\n".join(f"{item['label']}：{item['value']}" for item in report["metrics"])
-            return (
-                f"{report['title']}（{report['period_label']}）\n"
-                f"获得星数：{report['stars']}\n{metrics}\n"
-                "战绩数据已获取，图片生成失败，请稍后重试"
-            )
-        return MessageSegment.image(image)
-    except RuntimeError as error:
-        return f"星铁战绩查询失败：{error}"
-    except Exception as error:
-        logger.warning(f"星铁战绩查询失败: kind={query.kind}, error={type(error).__name__}")
-        return "星铁战绩查询失败，请稍后重试"
-    finally:
-        _battle_record_inflight.discard(event.user_id)
-
-
 @battle_record.handle()
 async def _handle_battle_record(event: MessageEvent):
     result = await _query_battle_record(event)
     await battle_record.finish(MessageSegment.reply(event.message_id) + result)
 
 
-async def _update_panel_from_mys(event: MessageEvent) -> str | Message:
-    from ..mys_sign.data_store import load_user
-    from ..mys_sign.mys_api import MysAPI
-    from .mys_sync import (
-        sync_single_starrail_uid,
-        select_starrail_role,
-        get_uid_binding,
-    )
-
-    if event.user_id in _mys_panel_users:
-        return "你的星铁面板正在更新中，请稍候"
-    try:
-        user = load_user(event.user_id)
-    except Exception:
-        return "读取米游社账号失败，请重新扫码登录"
-    if not user:
-        return "请先发送「扫码登录」绑定米游社账号"
-    try:
-        role = select_starrail_role(user, get_uid_binding(event.user_id))
-    except ValueError as error:
-        return str(error)
-    except Exception:
-        return "读取星铁绑定信息失败，请稍后重试"
-    uid = str(role["game_uid"])
-    if uid in _mys_panel_uids:
-        return "该 UID 的星铁面板正在更新中，请稍候"
-    try:
-        cache_path = Path(player_info_path) / f"{uid}.json"
-        if cache_path.exists():
-            cached = load_json(cache_path)
-            updated_at = cached.get("玩家信息", {}).get("更新时间")
-            if updated_at:
-                elapsed = (
-                    datetime.now() - datetime.strptime(updated_at, "%Y-%m-%d %H:%M:%S")
-                ).total_seconds()
-                if 0 <= elapsed < 60:
-                    return f"{int(60 - elapsed) + 1}秒后可再次更新!"
-    except (ValueError, TypeError, OSError, AttributeError):
-        return "读取星铁面板缓存失败，已保留原文件"
-
-    async def notify_captcha(link: str) -> None:
-        await mys_update_panel.send(
-            MessageSegment.reply(event.message_id)
-            + "更新星铁面板需要完成验证码，请在 3 分钟内打开链接：\n"
-            + link
-            + "\n验证完成后将自动继续更新"
-        )
-
-    _mys_panel_users.add(event.user_id)
-    _mys_panel_uids.add(uid)
-    api = None
-    try:
-        api = MysAPI()
-        result = await sync_single_starrail_uid(
-            event.user_id, user, api, notify_captcha
-        )
-        if result.status != "synced":
-            return f"星铁面板更新失败：{result.error}"
-        player_info = PlayerInfo(uid)
-        roles = list(result.role_names)
-        try:
-            await check_artifact(event, player_info, roles, uid, True)
-            if any("评分" not in player_info.get_roles_info(name) for name in roles):
-                return f"星铁角色信息已更新，共 {result.role_count} 个角色；部分遗器评分未能生成，请更新角色资源后重试"
-        except Exception:
-            return f"星铁角色信息已更新，共 {result.role_count} 个角色；遗器评分和榜单重建失败，请稍后重试"
-        suffix = (
-            f"\n星铁面板更新完成，共更新 {result.role_count} 个角色，已同步遗器及榜单"
-        )
-        if result.skipped_count:
-            suffix += f"；另有 {result.skipped_count} 个角色暂未收录，已保留其旧缓存"
-        try:
-            image = await draw_role_pic(uid, roles, player_info)
-        except Exception:
-            return suffix.strip() + "，更新图生成失败，可直接查询角色面板"
-        return image + suffix
-    except Exception:
-        return "星铁面板更新失败，请稍后重试"
-    finally:
-        try:
-            if api is not None:
-                await api.close()
-        finally:
-            _mys_panel_users.discard(event.user_id)
-            _mys_panel_uids.discard(uid)
-
-
 @mys_update_panel.handle()
 async def _handle_mys_update_panel(event: MessageEvent):
-    result = await _update_panel_from_mys(event)
+    result = await _update_panel_from_mys(event, check_artifact)
     await mys_update_panel.finish(MessageSegment.reply(event.message_id) + result)
 
 
@@ -323,24 +162,6 @@ def get_role_name(role):
             role_name = nicknames[0]
             break
     return role_name
-
-
-def get_uid(user_qq):
-    qq2uid = load_json(f"{player_info_path}/qq2uid.json")
-    return qq2uid.get(str(user_qq), "")
-
-
-def bind_uid(user_qq, uid):
-    qq2uid = load_json(f"{player_info_path}/qq2uid.json")
-    qq2uid[str(user_qq)] = uid
-    save_json(qq2uid, f"{player_info_path}/qq2uid.json")
-
-
-def unbind_uid(user_qq):
-    qq2uid = load_json(f"{player_info_path}/qq2uid.json")
-    qq2uid.pop(str(user_qq))
-    save_json(qq2uid, f"{player_info_path}/qq2uid.json")
-
 
 async def get_msg_uid(event):
     at_user = get_message_at(event.json())
@@ -462,14 +283,16 @@ async def _(event: MessageEvent, arg: tuple[str, ...] = RegexGroup()):
             )
         bind_uid(event.user_id, msg)
         await bind.finish(  # MessageSegment.reply(event.message_id) +
-            f"已成功添加星铁uid：{msg}"
+            f"已成功添加星铁uid：{msg}\n"
+            "在游戏内公开要查询的角色及其详情，然后发送「更新星铁面板」。\n"
+            "发送「角色名面板」查看角色，例如「希儿面板」。\n"
+            "发送「遗器榜单」查看自己的装备评分排行。"
         )
 
 
 @unbind.handle()
 async def _(event: MessageEvent):
-    if get_uid(event.user_id):
-        unbind_uid(event.user_id)
+    if unbind_uid(event.user_id):
         await unbind.send(  # MessageSegment.reply(event.message_id) +
             "用户数据删除成功..."
         )
@@ -478,35 +301,7 @@ async def _(event: MessageEvent):
 @artifact_recommend.handle()
 # @gold_cost(coin=1, percent=1)
 async def _(event: MessageEvent, args: tuple[str, ...] = RegexGroup()):
-    msg = args[0].strip(), args[1].strip()
-    uid = await get_msg_uid(event)
-    if len(msg) != 2:
-        return await artifact_recommend.finish("请输入正确角色名和遗器位置序号(头手身脚球绳)...", at_sender=True)
-    role = msg[0]
-    pos = ["头", "手", "身", "脚", "球", "绳"].index(msg[1])
-    role_name = get_role_name(role)
-    if not role_name:
-        return
-    player_info, _ = await get_starrail_info(uid, update_info=False, event=event)
-    artifact_list = player_info.get_artifact_list(pos)
-
-    if not artifact_list:
-        return await artifact_recommend.finish(  # MessageSegment.reply(event.message_id) +
-            f"{pos}号位没有遗器缓存！", at_sender=False
-        )
-    roles_list = player_info.get_roles_list()
-    await check_role_avaliable(role_name, roles_list, event)
-    role_data = player_info.get_roles_info(role_name)
-    img, _ = await gen_artifact_recommend(  # MessageSegment.reply(event.message_id) +
-        f"{role}{msg[1]}遗器推荐",
-        role_data,
-        artifact_list,
-        uid,
-        role,
-        pos,
-        __plugin_version__,
-    )
-    await artifact_recommend.send(img)
+    return await equipment_commands.recommend_equipment(event, args, artifact_recommend)
 
 
 @group_artifact_list.handle()
@@ -585,68 +380,19 @@ async def _(event: MessageEvent, args: tuple[str, ...] = RegexGroup()):
 
 
 @group_best.handle()
-async def _(event: GroupMessageEvent, args: tuple[str, ...] = RegexGroup()):
-    role = args[1].strip()
-    role = get_role_name(role)
-    if not role:
-        return
-    role_path = f"{group_info_path}/{event.group_id}/{role}"
-    if not os.path.exists(role_path):
-        await group_best.finish(  # MessageSegment.reply(event.message_id) +
-            f"本群还没有{role}的数据收录哦！赶快去查询吧！", at_sender=False
-        )
-    else:
-        role_list = os.listdir(role_path)
-        if "@eaDir" in role_list:
-            role_list.remove("@eaDir")
-        data = sorted(role_list, key=lambda x: float(x.split("-")[0]))
-        role_info = data[-1]
-        role_pic = load_image(f"{role_path}/{role_info}")
-        role_pic = image_build(img=role_pic, quality=100, mode="RGB")
-        bot = nonebot.get_bot()
-        try:
-            qq_name = await bot.get_group_member_info(
-                group_id=event.group_id,
-                user_id=int(role_info.split("-")[-1].rstrip(".png")),
-            )
-            qq_name = qq_name["card"] or qq_name["nickname"]
-        except:
-            qq_name = await bot.get_stranger_info(user_id=int(role_info.split("-")[-1].rstrip(".png")))
-            qq_name = qq_name["nickname"]
-        return await group_best.send(  # MessageSegment.reply(event.message_id) +
-            f"本群最强{role}!仅根据遗器评分评判.\n由'{qq_name}'查询\n" + role_pic
-        )
+async def _(bot: Bot, event: GroupMessageEvent, args: tuple[str, ...] = RegexGroup()):
+    role = get_role_name(args[1].strip())
+    if role:
+        message = await group_role_message(bot, event.group_id, role, best=True)
+        await group_best.finish(message, at_sender=False)
 
 
 @group_worst.handle()
-async def _(event: GroupMessageEvent, args: tuple[str, ...] = RegexGroup()):
-    role = args[1].strip()
-    role = get_role_name(role)
-    if not role:
-        return
-    role_path = f"{group_info_path}/{event.group_id}/{role}"
-    if not os.path.exists(role_path) or len(os.listdir(role_path)) < 2:
-        await group_worst.finish(  # MessageSegment.reply(event.message_id) +
-            f"本群还没有最菜{role}的数据收录哦！赶快去查询吧！", at_sender=False
-        )
-    else:
-        data = sorted(os.listdir(role_path), key=lambda x: float(x.split("-")[0]))
-        role_info = data[0]
-        role_pic = load_image(f"{role_path}/{role_info}")
-        role_pic = image_build(img=role_pic, quality=100, mode="RGB")
-        bot = nonebot.get_bot()
-        try:
-            qq_name = await bot.get_group_member_info(
-                group_id=event.group_id,
-                user_id=int(role_info.split("-")[-1].rstrip(".png")),
-            )
-            qq_name = qq_name["card"] or qq_name["nickname"]
-        except:
-            qq_name = await bot.get_stranger_info(user_id=int(role_info.split("-")[-1].rstrip(".png")))
-            qq_name = qq_name["nickname"]
-        return await group_worst.send(  # MessageSegment.reply(event.message_id) +
-            f"本群最菜{role}!仅根据遗器评分评判.\n由'{qq_name}'查询\n" + role_pic
-        )
+async def _(bot: Bot, event: GroupMessageEvent, args: tuple[str, ...] = RegexGroup()):
+    role = get_role_name(args[1].strip())
+    if role:
+        message = await group_role_message(bot, event.group_id, role, best=False)
+        await group_worst.finish(message, at_sender=False)
 
 
 @role_rank.handle()
@@ -829,51 +575,6 @@ async def update(event, uid, group_save):
     return await get_card.send(  # MessageSegment.reply(event.message_id) +
         await draw_role_pic(uid, update_role_list, player_info)
     )
-
-
-def check_role(role_name, event, img, score):
-    if isinstance(event, GroupMessageEvent) and str(score)[-1] != "*":
-        role_path = f"{group_info_path}/{event.group_id}/{role_name}/{score}-{event.user_id}.png"
-        role_path = Path(role_path)
-        role_path.parent.mkdir(parents=True, exist_ok=True)
-        if not os.listdir(role_path.parent):
-            img.save(role_path)
-            return f"恭喜成为本群最强{role_name}!\n"
-        else:
-            data = sorted(os.listdir(role_path.parent), key=lambda x: float(x.split("-")[0]))
-            role_info_best = data[-1].split("-")
-            if len(os.listdir(role_path.parent)) == 1:
-                img.save(role_path)
-                if float(role_info_best[0]) <= score:
-                    old_best = int(role_info_best[1].rstrip(".png"))
-                    if old_best != event.user_id:
-                        return Message(f"恭喜你击败{MessageSegment.at(old_best)}成为本群最强{role_name}!\n")
-                    else:
-                        return f"你仍然是本群最强{role_name}!\n"
-                else:
-                    return f"恭喜你成为本群最菜{role_name}!\n"
-            else:
-                if float(role_info_best[0]) <= score:
-                    os.unlink(f"{role_path.parent}/{data[-1]}")
-                    img.save(role_path)
-                    old_best = int(role_info_best[1].rstrip(".png"))
-                    if old_best != event.user_id:
-                        return Message(f"恭喜你击败{MessageSegment.at(old_best)}成为本群最强{role_name}!\n")
-                    else:
-                        return f"你仍然是本群最强{role_name}!\n"
-                else:
-                    role_info_worst = data[0].split("-")
-                    if float(role_info_worst[0]) >= score:
-                        os.unlink(f"{role_path.parent}/{data[0]}")
-                        img.save(role_path)
-                        old_worst = int(role_info_worst[1].rstrip(".png"))
-                        if old_worst != event.user_id:
-                            return Message(f"恭喜你帮助{MessageSegment.at(old_worst)}摆脱最菜{role_name}的头衔!\n")
-                        else:
-                            return f"你仍然是本群最菜{role_name}!\n"
-                    else:
-                        return ""
-    return ""
 
 
 def check_group_artifact(event, player_info):
