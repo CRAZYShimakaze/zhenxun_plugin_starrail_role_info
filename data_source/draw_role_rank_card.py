@@ -257,6 +257,8 @@ async def draw_role_rank_card(
             anchor="lm",
         )
         detail = f"{_RANK_LABEL} {entry.get('rank', 0)}"
+        if entry.get("exCons"):
+            detail += " · 奇缘"
         if varied_titles and entry.get("damage_title"):
             detail += f"  ·  {_line(entry['damage_title'])}"
         draw.text(

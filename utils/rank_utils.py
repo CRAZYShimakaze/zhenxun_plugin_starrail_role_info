@@ -199,6 +199,7 @@ def build_rank_entry(
         "qq": qq,
         "nickname": nickname,
         "rank": _rank_level(role_data) or 0,
+        "exCons": bool(role_data.get("exCons")),
         "value": value,
         "rows": rows,
         "weapon": weapon,

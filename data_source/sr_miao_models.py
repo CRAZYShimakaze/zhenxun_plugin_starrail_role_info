@@ -218,6 +218,7 @@ class DamageContext:
     notes: list[str] = field(default_factory=list)
     talent_data: dict[str, dict[str, Any]] = field(default_factory=dict)
     state: dict[str, Any] = field(default_factory=dict)
+    exCons: int = 0
 
     def clone(self, params: dict[str, Any] | None = None) -> DamageContext:
         return replace(

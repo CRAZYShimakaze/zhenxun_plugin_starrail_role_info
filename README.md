@@ -55,7 +55,8 @@ git clone https://github.com/CRAZYShimakaze/zhenxun_plugin_starrail_role_info.gi
 - 米游社更新复用扫码账号，优先使用账号内已绑定 UID；多 UID 无法确定时需先绑定。更新后重建遗器评分与榜单；获取失败保留旧缓存，触发验证时按提示完成验证码。
 
 - 首次查询或显式更新时按 `enka.network`、`mihomo.me` 顺序获取漫游签证数据，并写入插件目录下的 UID 缓存；普通角色面板查询优先读取已有缓存，`更新/刷新...面板` 才会强制重新获取。
-- 面板伤害计算使用插件内置的固定 Miao-Plugin 星铁规则快照及 Python runtime（revision: `32ba00879a05c76cff84eab3709483daf123ac89`），读取角色、行迹、星魂、光锥和遗器等缓存字段；不依赖运行时 Node 或外部 Miao-Plugin checkout。
+- 面板伤害计算使用插件内置的固定 Miao-Plugin 星铁规则快照及 Python runtime（revision: `f57549fc7142ebee7e1a7597eb8017fe8e687c49`），读取角色、行迹、星魂、光锥和遗器等缓存字段；不依赖运行时 Node 或外部 Miao-Plugin checkout。
+- 饮月、景元、黄泉支持奇缘星魂伤害及面板标识；旧缓存不含奇缘信息时，需更新星铁面板或米游社面板后才能识别。
 - 伤害表列顺序为“暴击伤害”“期望伤害”，`Buff列表` 展示当前默认伤害项目的触发说明。快照没有对应角色规则、缓存字段缺失或规则执行失败时不生成伤害表，也不会进入伤害排行；该规则集不宣称覆盖所有角色和配置。
 - 阿哈缓存需含“欢愉技”等级；旧缓存缺少该字段时不会生成伤害表，执行 `更新星铁面板` 后再查询。
 - 遗器位置推荐只遍历当前 UID 缓存的对应位置遗器，并按遗器评分取结果；不会从外部实时扫描账号背包。
@@ -69,6 +70,11 @@ git clone https://github.com/CRAZYShimakaze/zhenxun_plugin_starrail_role_info.gi
 * [StarRailRes](https://github.com/Mar-7th/StarRailRes)的数据资源
 
 ## 更新
+
+**2026/12/11**[v1.3.20]
+
+1. 同步饮月、景元、黄泉奇缘星魂伤害与「贪噬禁果的异端」套装效果。
+2. 更新奇缘信息的接口解析，并修正三名角色乱序行迹和星魂加级。
 
 **2026/12/10**[v1.3.19]
 

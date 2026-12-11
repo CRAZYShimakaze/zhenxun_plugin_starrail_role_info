@@ -19,7 +19,7 @@ from .sr_miao_models import DamageValues
 from .sr_miao_runtime import calculate_rule_snapshot, load_rule_snapshot
 
 
-MIAO_REVISION = "32ba00879a05c76cff84eab3709483daf123ac89"
+MIAO_REVISION = "f57549fc7142ebee7e1a7597eb8017fe8e687c49"
 
 # Values copied from models/dmg/DmgCalcMeta.js at MIAO_REVISION.  Keeping the
 # table here makes the runtime independent of node_modules while preserving

@@ -6,6 +6,7 @@ import os
 from PIL import ImageFont
 
 from ..utils.json_utils import load_json, save_json
+from ..utils.ex_eidolon import extra_eidolon, is_extra_eidolon_point
 
 STARRAIL_CARD_PATH = os.path.join(os.path.dirname(__file__), "..")
 
@@ -169,6 +170,7 @@ class PlayerInfo:
             role_info["元素"] = metadata["element"]
             role_info["名称"] = role_name
             role_info["命途"] = metadata["path"]
+            role_info["exCons"] = extra_eidolon(data, role_id)
 
             role_info["星魂"] = []
             for i in range(data.get("rank", 0)):
@@ -199,6 +201,22 @@ class PlayerInfo:
                     if point_id in skill_by_point:
                         skill = skill_by_point[point_id]
                         skill["level"] = int(skill.get("level", 0)) + at_three + at_five
+            elif role_id in {"1204", "1213", "1308"}:
+                skill_by_point = {
+                    str(item.get("pointId")): item
+                    for item in skill_tree_list
+                    if isinstance(item, Mapping) and item.get("pointId") is not None
+                }
+                upgrades = {
+                    "001": (1, 0),
+                    "002": (2 if role_id == "1204" else 0, 0 if role_id == "1204" else 2),
+                    "003": (0 if role_id == "1204" else 2, 2 if role_id == "1204" else 0),
+                    "004": (0, 2),
+                }
+                for suffix, (at_three, at_five) in upgrades.items():
+                    skill = skill_by_point.get(role_id + suffix)
+                    if skill is not None:
+                        skill["level"] = int(skill.get("level", 0)) + (at_three if rank >= 3 else 0) + (at_five if rank >= 5 else 0)
             else:
                 if rank >= 3:
                     skill_tree_list[0]["level"] += 1
@@ -303,6 +321,26 @@ class PlayerInfo:
                     and item.get("pointId") is not None
                     and int(item.get("level", 0)) > 0
                 ]
+            elif role_id in {"1204", "1213", "1308"}:
+                skill_levels = {
+                    str(item.get("pointId")): int(item.get("level", 0))
+                    for item in skill_tree_list
+                    if isinstance(item, Mapping) and item.get("pointId") is not None
+                }
+                role_info["行迹"] = [
+                    {"名称": name, "等级": skill_levels[role_id + suffix], "图标": f"{role_id}_{icon}"}
+                    for suffix, name, icon in (
+                        ("001", "普攻", "basic_atk"),
+                        ("002", "战技", "skill"),
+                        ("003", "终结技", "ultimate"),
+                        ("004", "天赋", "talent"),
+                    )
+                ]
+                role_info["行迹节点"] = [
+                    str(item["pointId"])
+                    for item in skill_tree_list
+                    if isinstance(item, Mapping) and item.get("pointId") is not None and int(item.get("level", 0)) > 0
+                ]
             else:
                 role_info["行迹"] = [
                     {
@@ -328,6 +366,8 @@ class PlayerInfo:
                 ]
             skill_prop_list = [{"属性名": "能量恢复效率", "属性值": 0}]
             for item in data.get("skillTreeList"):
+                if is_extra_eidolon_point(role_id, item.get("pointId")):
+                    continue
                 if skill_prop := role_skill.get(str(item["pointId"]))["levels"][0]["properties"]:
                     skill_prop = {
                         "属性名": trans_data["property"][skill_prop[0]["type"]],

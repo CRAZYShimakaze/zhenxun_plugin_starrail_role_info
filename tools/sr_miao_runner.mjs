@@ -13,7 +13,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import readline from 'node:readline'
 
-const REVISION = '32ba00879a05c76cff84eab3709483daf123ac89'
+const REVISION = 'f57549fc7142ebee7e1a7597eb8017fe8e687c49'
 const root = process.env.MIAO_PLUGIN_ROOT || '/Users/crazy/PycharmProjects/miao-plugin'
 
 const Format = {
@@ -634,6 +634,7 @@ function main (input) {
     uid: profile.uid,
     level,
     cons,
+    exCons: Number(profile.exCons || 0),
     talent,
     trees,
     weapon: {

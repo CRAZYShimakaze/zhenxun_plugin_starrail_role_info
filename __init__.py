@@ -85,7 +85,7 @@ __plugin_meta__ = PluginMetadata(
     homepage="https://github.com/CRAZYShimakaze/zhenxun_plugin_starrail_role_info",
     extra=PluginExtraData(
         author="CRAZYSHIMAKAZE",
-        version="1.3.19",
+        version="1.3.20",
         plugin_type=PluginType.NORMAL,
     ).to_dict(),
 )

@@ -1446,6 +1446,7 @@ def compile_js_function(source: str) -> Callable[..., Any]:
     function_source += "    params = _ParamsView(context)\n"
     function_source += "    weapon = _WeaponView(context)\n"
     function_source += "    cons = context.cons\n"
+    function_source += "    exCons = context.exCons\n"
     function_source += "    level = context.level\n"
     function_source += "    refine = max(0, int(context.weapon.get('精炼等级', 1)) - 1)\n"
     function_source += "    element = context.element\n"
@@ -2088,6 +2089,7 @@ def _build_context(name: str, profile: dict[str, Any], character: dict[str, Any]
         element=str(character.get("elem", profile.get("元素", profile.get("element", "")))),
         level=max(1, min(80, int(_finite_number(profile.get("等级", profile.get("level", 80)), 80)))),
         cons=cons,
+        exCons=max(0, int(_finite_number(profile.get("exCons", 0)))),
         talent_levels=levels,
         weapon=weapon,
         artifacts=profile.get("遗器", profile.get("relics", [])) if isinstance(profile.get("遗器", profile.get("relics", [])), list) else [],

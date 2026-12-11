@@ -53,6 +53,11 @@ role_url = "https://raw.githubusercontent.com/Mar-7th/StarRailRes/master/image/c
 BIG_GRADUATION_RANKS = {"ACE", "MAX"}
 
 
+def _draw_extra_eidolon(draw):
+    draw.rounded_rectangle((971, 856, 1015, 904), 8, fill="#71579a", outline="#ead9ff", width=2)
+    draw.text((993, 880), "奇缘", font=get_font(20, "hywh.ttf"), fill="white", anchor="mm")
+
+
 async def draw_role_card(uid, data, player_info, plugin_version, only_cal, *, panel_ranks=None):
     artifact_pk = player_info.data["遗器榜单"]
     artifact_all = player_info.data["遗器列表"]
@@ -278,24 +283,34 @@ async def draw_role_card(uid, data, player_info, plugin_version, only_cal, *, pa
             bg.alpha_composite(skill_icon, (589 + skill_spacing * i, 776))
 
         # 命座
-        lock = load_image(f"{other_path}/锁.png", mode="RGBA", size=(45, 45))
+        has_extra = bool(data.get("exCons"))
+        slot_width, slot_height, slot_spacing = (76, 83, 76) if has_extra else (83, 90, 84)
+        icon_size = 41 if has_extra else 45
+        slot_y = 839 if has_extra else 835
+        icon_y = 860 if has_extra else 858
+        icon_offset = (slot_width - icon_size) // 2
+        lock = load_image(f"{other_path}/锁.png", mode="RGBA", size=(icon_size, icon_size))
         t = 0
         for talent in data["星魂"]:
-            bg.alpha_composite(base_icon.resize((83, 90)), (510 + t * 84, 790 + 45))
+            slot_x = 510 + t * slot_spacing
+            bg.alpha_composite(base_icon.resize((slot_width, slot_height)), (slot_x, slot_y))
             rank_icon = f"{talent_path}/{talent['图标']}.png"
             rank_icon = await get_img(
                 url=rank_url.format(talent["图标"]),
-                size=(45, 45),
+                size=(icon_size, icon_size),
                 save_path=rank_icon,
                 mode="RGBA",
             )
-            bg.alpha_composite(rank_icon, (529 + t * 84, 813 + 45))
+            bg.alpha_composite(rank_icon, (slot_x + icon_offset, icon_y))
             t += 1
         for t2 in range(t, 6):
+            slot_x = 510 + t2 * slot_spacing
             bg.alpha_composite(
-                base_icon_grey.resize((83, 90)), (510 + t2 * 84, 790 + 45)
+                base_icon_grey.resize((slot_width, slot_height)), (slot_x, slot_y)
             )
-            bg.alpha_composite(lock, (530 + t2 * 84, 813 + 45))
+            bg.alpha_composite(lock, (slot_x + (icon_offset if has_extra else 20), icon_y))
+        if has_extra:
+            _draw_extra_eidolon(bg_draw)
 
         # 武器
         if data.get("光锥", ""):

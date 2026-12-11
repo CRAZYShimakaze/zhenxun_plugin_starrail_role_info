@@ -6,6 +6,7 @@ from datetime import datetime
 import json
 from pathlib import Path
 
+from .utils.ex_eidolon import extra_eidolon
 from .utils.mys_panel_sync import (
     PanelSyncResult,
     get_binding,
@@ -246,6 +247,7 @@ def convert_character(data):
         "晋升": promotion,
         "元素": meta["element"],
         "命途": meta["path"],
+        "exCons": extra_eidolon(data, role_id),
         "星魂": [
             {
                 "图标": f"{role_id}_skill"

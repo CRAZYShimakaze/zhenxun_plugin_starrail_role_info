@@ -22,7 +22,7 @@ PLUGIN_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CACHE = PLUGIN_ROOT / "user_data" / "player_info"
 DEFAULT_MIAO_ROOT = Path("/Users/crazy/PycharmProjects/miao-plugin")
 DEFAULT_OUTPUT = Path("/tmp/starrail_miao_damage_audit.json")
-EXPECTED_REVISION = "32ba00879a05c76cff84eab3709483daf123ac89"
+EXPECTED_REVISION = "f57549fc7142ebee7e1a7597eb8017fe8e687c49"
 
 
 def _load_damage_module():
