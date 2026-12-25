@@ -1,4 +1,4 @@
-"""Static HTML and PNG rendering for Star Rail battle records."""
+"""Static HTML and JPEG rendering for Star Rail battle records."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from urllib.parse import urljoin, urlsplit
 import httpx
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-_PLUGIN_DIR = Path(__file__).resolve().parent
+_PLUGIN_DIR = Path(__file__).resolve().parents[1]
 _TEMPLATE_DIR = _PLUGIN_DIR / "templates"
 _CACHE_DIR = _PLUGIN_DIR / "user_data" / "res" / "battle_icons"
 _FONT_PATH = _PLUGIN_DIR / "res" / "fonts" / "hywh.ttf"
@@ -309,7 +309,8 @@ async def render_battle_report(report: dict) -> bytes:
     return await html_to_pic(
         html=html,
         template_path=_TEMPLATE_DIR.resolve().as_uri() + "/",
-        type="png",
+        type="jpeg",
+        quality=90,
         device_scale_factor=2,
         viewport={"width": 720, "height": 10},
         screenshot_timeout=30_000,

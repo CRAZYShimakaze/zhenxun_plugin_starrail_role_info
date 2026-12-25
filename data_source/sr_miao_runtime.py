@@ -2328,7 +2328,7 @@ def calculate_rule_snapshot(
             "status": "incomplete_data",
             "name": name,
             "revision": snapshot.get("revision", ""),
-            "error": "阿哈缓存缺少欢愉技等级，请更新星铁面板",
+            "error": "阿哈缓存缺少欢愉技等级，请发送「*更新面板」",
         }
     context = _build_context(name, profile, character, enemy_level)
     context.state["elationBase"] = snapshot.get("elationBase", {})

@@ -6,11 +6,11 @@ from nonebot.adapters.onebot.v11 import Message, MessageEvent, MessageSegment
 
 from zhenxun.services.log import logger
 
-from .battle_records import BATTLE_COMMAND_PATTERN, build_battle_report, parse_battle_command
-from .data_source.draw_update_card import draw_role_pic
-from .utils.card_utils import PlayerInfo, load_json, player_info_path
+from ..reports.battle_records import BATTLE_COMMAND_PATTERN, build_battle_report, parse_battle_command
+from ..data_source.draw_update_card import draw_role_pic
+from ..utils.card_utils import PlayerInfo, load_json, player_info_path
 
-mys_update_panel = on_command("米游社更新星铁面板", priority=3, block=True)
+mys_update_panel = on_command("米游社更新星铁面板", aliases={"米游社更新崩铁面板"}, priority=3, block=True)
 battle_record = on_regex(BATTLE_COMMAND_PATTERN, priority=3, block=True)
 _battle_record_inflight: set[int] = set()
 _mys_panel_users: set[int] = set()
@@ -24,9 +24,9 @@ async def _query_battle_record(event: MessageEvent) -> str | MessageSegment:
     if event.user_id in _battle_record_inflight:
         return "你的星铁战绩正在查询中，请稍候"
     try:
-        from ..mys_sign.data_store import load_user
-        from ..mys_sign.mys_api import MysAPI
-        from .mys_sync import get_uid_binding, select_starrail_role
+        from ...mys_sign.data_store import load_user
+        from ...mys_sign.mys_api import MysAPI
+        from ..mys_sync import get_uid_binding, select_starrail_role
 
         user = load_user(event.user_id)
         if not user:
@@ -67,7 +67,7 @@ async def _query_battle_record(event: MessageEvent) -> str | MessageSegment:
             schedule_type=query.schedule_type,
         )
         try:
-            from .battle_render import render_battle_report
+            from ..reports.battle_render import render_battle_report
 
             image = await render_battle_report(report)
         except Exception as error:
@@ -91,9 +91,9 @@ async def _query_battle_record(event: MessageEvent) -> str | MessageSegment:
 
 
 async def _update_panel_from_mys(event: MessageEvent, check_artifact) -> str | Message:
-    from ..mys_sign.data_store import load_user
-    from ..mys_sign.mys_api import MysAPI
-    from .mys_sync import (
+    from ...mys_sign.data_store import load_user
+    from ...mys_sign.mys_api import MysAPI
+    from ..mys_sync import (
         sync_single_starrail_uid,
         select_starrail_role,
         get_uid_binding,

@@ -13,7 +13,7 @@ PLUGIN = Path(__file__).resolve().parents[1]
 
 
 def load_file(name: str):
-    spec = importlib.util.spec_from_file_location(f"starrail_test_{name}", PLUGIN / f"{name}.py")
+    spec = importlib.util.spec_from_file_location(f"starrail_test_{name}", PLUGIN / "reports" / f"{name}.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -124,7 +124,7 @@ def test_html_escapes_text_and_rejects_untrusted_images():
 
 
 def test_handler_passes_period_and_always_closes_api():
-    source = ast.parse((PLUGIN / "mys_commands.py").read_text(encoding="utf-8"))
+    source = ast.parse((PLUGIN / "commands" / "mys_commands.py").read_text(encoding="utf-8"))
     handler = next(n for n in source.body if isinstance(n, ast.AsyncFunctionDef) and n.name == "_query_battle_record")
     state = SimpleNamespace(calls=[], closed=False, sent=[], report=None)
 
@@ -150,19 +150,19 @@ def test_handler_passes_period_and_always_closes_api():
         return b"PNG"
 
     def import_stub(name, globals=None, locals=None, fromlist=(), level=0):
-        if level == 2 and name == "mys_sign.data_store":
+        if level == 3 and name == "mys_sign.data_store":
             return SimpleNamespace(load_user=lambda _: {"account": "private"})
-        if level == 2 and name == "mys_sign.mys_api":
+        if level == 3 and name == "mys_sign.mys_api":
             return SimpleNamespace(MysAPI=API)
-        if level == 1 and name == "mys_sync":
+        if level == 2 and name == "mys_sync":
             return SimpleNamespace(get_uid_binding=lambda _: None,
                                    select_starrail_role=lambda *_: {"game_uid": "123", "region": "test"})
-        if level == 1 and name == "battle_render":
+        if level == 2 and name == "reports.battle_render":
             return SimpleNamespace(render_battle_report=render_image)
         return builtins.__import__(name, globals, locals, fromlist, level)
 
     builtins_map = dict(vars(builtins), __import__=import_stub)
-    namespace = {"__builtins__": builtins_map, "__package__": "zhenxun.plugins.starrail_role_info",
+    namespace = {"__builtins__": builtins_map, "__package__": "zhenxun.plugins.starrail_role_info.commands",
                  "MessageEvent": object, "MessageSegment": Segment,
                  "parse_battle_command": records.parse_battle_command,
                  "build_battle_report": records.build_battle_report, "battle_record": Matcher(),

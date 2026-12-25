@@ -69011,6 +69011,394 @@
         ],
         "icon": "icon/skill/1513_elation.png"
     },
+    "1514001": {
+        "id": "1514001",
+        "levels": [
+            {
+                "properties": []
+            }
+        ]
+    },
+    "1514002": {
+        "id": "1514002",
+        "levels": [
+            {
+                "properties": []
+            }
+        ]
+    },
+    "1514003": {
+        "id": "1514003",
+        "levels": [
+            {
+                "properties": []
+            }
+        ]
+    },
+    "1514004": {
+        "id": "1514004",
+        "levels": [
+            {
+                "properties": []
+            }
+        ]
+    },
+    "1514007": {
+        "id": "1514007",
+        "levels": [
+            {
+                "properties": []
+            }
+        ]
+    },
+    "1514101": {
+        "id": "1514101",
+        "levels": [
+            {
+                "properties": []
+            }
+        ]
+    },
+    "1514102": {
+        "id": "1514102",
+        "levels": [
+            {
+                "properties": []
+            }
+        ]
+    },
+    "1514103": {
+        "id": "1514103",
+        "levels": [
+            {
+                "properties": []
+            }
+        ]
+    },
+    "1514201": {
+        "id": "1514201",
+        "levels": [
+            {
+                "properties": [
+                    {
+                        "type": "CriticalChanceBase",
+                        "value": 0.027
+                    }
+                ]
+            }
+        ]
+    },
+    "1514202": {
+        "id": "1514202",
+        "levels": [
+            {
+                "properties": [
+                    {
+                        "type": "IceAddedRatio",
+                        "value": 0.032
+                    }
+                ]
+            }
+        ]
+    },
+    "1514203": {
+        "id": "1514203",
+        "levels": [
+            {
+                "properties": [
+                    {
+                        "type": "CriticalChanceBase",
+                        "value": 0.027
+                    }
+                ]
+            }
+        ]
+    },
+    "1514204": {
+        "id": "1514204",
+        "levels": [
+            {
+                "properties": [
+                    {
+                        "type": "SpeedDelta",
+                        "value": 2
+                    }
+                ]
+            }
+        ]
+    },
+    "1514205": {
+        "id": "1514205",
+        "levels": [
+            {
+                "properties": [
+                    {
+                        "type": "CriticalChanceBase",
+                        "value": 0.04
+                    }
+                ]
+            }
+        ]
+    },
+    "1514206": {
+        "id": "1514206",
+        "levels": [
+            {
+                "properties": [
+                    {
+                        "type": "IceAddedRatio",
+                        "value": 0.048
+                    }
+                ]
+            }
+        ]
+    },
+    "1514207": {
+        "id": "1514207",
+        "levels": [
+            {
+                "properties": [
+                    {
+                        "type": "CriticalChanceBase",
+                        "value": 0.04
+                    }
+                ]
+            }
+        ]
+    },
+    "1514208": {
+        "id": "1514208",
+        "levels": [
+            {
+                "properties": [
+                    {
+                        "type": "SpeedDelta",
+                        "value": 3
+                    }
+                ]
+            }
+        ]
+    },
+    "1514209": {
+        "id": "1514209",
+        "levels": [
+            {
+                "properties": [
+                    {
+                        "type": "IceAddedRatio",
+                        "value": 0.064
+                    }
+                ]
+            }
+        ]
+    },
+    "1514210": {
+        "id": "1514210",
+        "levels": [
+            {
+                "properties": [
+                    {
+                        "type": "CriticalChanceBase",
+                        "value": 0.053
+                    }
+                ]
+            }
+        ]
+    },
+    "1515001": {
+        "id": "1515001",
+        "levels": [
+            {
+                "properties": []
+            }
+        ]
+    },
+    "1515002": {
+        "id": "1515002",
+        "levels": [
+            {
+                "properties": []
+            }
+        ]
+    },
+    "1515003": {
+        "id": "1515003",
+        "levels": [
+            {
+                "properties": []
+            }
+        ]
+    },
+    "1515004": {
+        "id": "1515004",
+        "levels": [
+            {
+                "properties": []
+            }
+        ]
+    },
+    "1515007": {
+        "id": "1515007",
+        "levels": [
+            {
+                "properties": []
+            }
+        ]
+    },
+    "1515101": {
+        "id": "1515101",
+        "levels": [
+            {
+                "properties": []
+            }
+        ]
+    },
+    "1515102": {
+        "id": "1515102",
+        "levels": [
+            {
+                "properties": []
+            }
+        ]
+    },
+    "1515103": {
+        "id": "1515103",
+        "levels": [
+            {
+                "properties": []
+            }
+        ]
+    },
+    "1515201": {
+        "id": "1515201",
+        "levels": [
+            {
+                "properties": [
+                    {
+                        "type": "QuantumAddedRatio",
+                        "value": 0.032
+                    }
+                ]
+            }
+        ]
+    },
+    "1515202": {
+        "id": "1515202",
+        "levels": [
+            {
+                "properties": [
+                    {
+                        "type": "AttackAddedRatio",
+                        "value": 0.04
+                    }
+                ]
+            }
+        ]
+    },
+    "1515203": {
+        "id": "1515203",
+        "levels": [
+            {
+                "properties": [
+                    {
+                        "type": "QuantumAddedRatio",
+                        "value": 0.032
+                    }
+                ]
+            }
+        ]
+    },
+    "1515204": {
+        "id": "1515204",
+        "levels": [
+            {
+                "properties": [
+                    {
+                        "type": "SpeedDelta",
+                        "value": 2
+                    }
+                ]
+            }
+        ]
+    },
+    "1515205": {
+        "id": "1515205",
+        "levels": [
+            {
+                "properties": [
+                    {
+                        "type": "QuantumAddedRatio",
+                        "value": 0.048
+                    }
+                ]
+            }
+        ]
+    },
+    "1515206": {
+        "id": "1515206",
+        "levels": [
+            {
+                "properties": [
+                    {
+                        "type": "AttackAddedRatio",
+                        "value": 0.06
+                    }
+                ]
+            }
+        ]
+    },
+    "1515207": {
+        "id": "1515207",
+        "levels": [
+            {
+                "properties": [
+                    {
+                        "type": "QuantumAddedRatio",
+                        "value": 0.048
+                    }
+                ]
+            }
+        ]
+    },
+    "1515208": {
+        "id": "1515208",
+        "levels": [
+            {
+                "properties": [
+                    {
+                        "type": "SpeedDelta",
+                        "value": 3
+                    }
+                ]
+            }
+        ]
+    },
+    "1515209": {
+        "id": "1515209",
+        "levels": [
+            {
+                "properties": [
+                    {
+                        "type": "AttackAddedRatio",
+                        "value": 0.08
+                    }
+                ]
+            }
+        ]
+    },
+    "1515210": {
+        "id": "1515210",
+        "levels": [
+            {
+                "properties": [
+                    {
+                        "type": "QuantumAddedRatio",
+                        "value": 0.064
+                    }
+                ]
+            }
+        ]
+    },
     "8001001": {
         "id": "8001001",
         "name": "",

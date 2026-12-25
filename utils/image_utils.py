@@ -7,6 +7,10 @@ from PIL import Image
 from zhenxun.utils.http_utils import AsyncHttpx
 
 from .download_utils import download_file_checked, validate_image
+from .json_utils import load_json
+
+
+_ENKA_IMAGES = load_json(Path(__file__).parents[1] / "res/json_data/enka_images.json")
 
 
 def draw_right_text(draw, text: str, width: int, height: int, fill: str, font):
@@ -90,6 +94,10 @@ async def get_img(
     crop: tuple[int, int, int, int] | None = None,
     **kwargs,
 ) -> str | Image.Image:
+    # StarRailRes 尚未收录的资源使用 Enka 对应图片，沿用本地缓存路径。
+    resource = url.removeprefix("https://raw.githubusercontent.com/Mar-7th/StarRailRes/master/")
+    if resource in _ENKA_IMAGES:
+        url = "https://enka.network" + _ENKA_IMAGES[resource]
     if save_path:
         path = Path(save_path)
         try:
@@ -169,7 +177,7 @@ def image_build(
     *,
     size: tuple[int, int] | float | None = None,
     crop: tuple[int, int, int, int] | None = None,
-    quality: int | None = 100,
+    quality: int | None = 90,
     mode: str | None = None,
 ) -> MessageSegment:
     """
@@ -197,6 +205,8 @@ def image_build(
             img = img.crop(crop)
         if mode:
             img = img.convert(mode)
+    if img.mode != "RGB":
+        img = img.convert("RGB")
     bio = BytesIO()
-    img.save(bio, format="JPEG" if img.mode == "RGB" else "PNG", quality=quality)
+    img.save(bio, format="JPEG", quality=quality)
     return MessageSegment.image(bio)

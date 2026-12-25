@@ -1649,6 +1649,20 @@
         "preview": "image/light_cone_preview/23065.png",
         "portrait": "image/light_cone_portrait/23065.png"
     },
+    "23066": {
+        "id": "23066",
+        "name": "雨天请勿排班",
+        "rarity": 5,
+        "path": "Warrior",
+        "icon": "icon/light_cone/23066.png"
+    },
+    "23067": {
+        "id": "23067",
+        "name": "闪亮如她",
+        "rarity": 5,
+        "path": "Shaman",
+        "icon": "icon/light_cone/23067.png"
+    },
     "24000": {
         "id": "24000",
         "name": "记一位星神的陨落",

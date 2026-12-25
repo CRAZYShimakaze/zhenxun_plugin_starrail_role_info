@@ -109,4 +109,4 @@ async def draw_artifact_card(title, uid, artifact_info, ace2_num, ace_num, plugi
     draw_center_text(bg_draw, f"{'group' if is_group else 'uid'}:{uid} | v{plugin_version} | Powered by Enka.Network", 0, wid, bg.size[1] - 70, "#ffffff", get_font(46, "优设标题黑.ttf"))
     text_info = "" if is_group else f"\n大毕业遗器{ace2_num}个,小毕业遗器{ace_num}个.\n最高评分为{artifact_pk[0]['角色']}{round(artifact_pk[0]['评分'], 2)}分的{artifact_pk[0]['名称']}!"
 
-    return image_build(img=bg, quality=100, mode="RGB"), text_info
+    return image_build(img=bg, quality=90, mode="RGB"), text_info

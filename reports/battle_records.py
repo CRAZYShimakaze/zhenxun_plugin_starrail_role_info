@@ -21,7 +21,7 @@ TITLES = {
     "shadow": ("末日幻影", "APOCALYPTIC SHADOW"),
     "peak": ("异相仲裁", "ANOMALY ARBITRATION"),
 }
-CHARACTERS_PATH = Path(__file__).parent / "res" / "json_data" / "characters.json"
+CHARACTERS_PATH = Path(__file__).parents[1] / "res" / "json_data" / "characters.json"
 
 
 class BattleQuery(NamedTuple):

@@ -1,8 +1,8 @@
-from .data_source.draw_recommend_card import gen_artifact_recommend
+from ..data_source.draw_recommend_card import gen_artifact_recommend
 
 
 async def recommend_equipment(event, args, artifact_recommend):
-    from . import (
+    from .. import (
         __plugin_version__,
         check_role_avaliable,
         get_msg_uid,

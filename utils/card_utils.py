@@ -201,7 +201,7 @@ class PlayerInfo:
                     if point_id in skill_by_point:
                         skill = skill_by_point[point_id]
                         skill["level"] = int(skill.get("level", 0)) + at_three + at_five
-            elif role_id in {"1204", "1213", "1308"}:
+            elif role_id in {"1204", "1213", "1308", "1514", "1515"}:
                 skill_by_point = {
                     str(item.get("pointId")): item
                     for item in skill_tree_list
@@ -213,6 +213,8 @@ class PlayerInfo:
                     "003": (0 if role_id == "1204" else 2, 2 if role_id == "1204" else 0),
                     "004": (0, 2),
                 }
+                if role_id in {"1514", "1515"}:
+                    upgrades = {"001": (0, 1), "002": (2, 0), "003": (0, 2), "004": (2, 0)}
                 for suffix, (at_three, at_five) in upgrades.items():
                     skill = skill_by_point.get(role_id + suffix)
                     if skill is not None:
@@ -259,7 +261,7 @@ class PlayerInfo:
             prop["最大防御力"] = self.get_role_value("def", role_info["角色ID"], 6, 80)
 
             weapon_info = {}
-            weapon_prop_info = {"属性名": "能量恢复效率", "属性值": 0}
+            weapon_props = []
             if data.get("equipment", ""):
                 weapon_data = data["equipment"]
                 weapon_data["tid"] = str(weapon_data["tid"])
@@ -274,20 +276,16 @@ class PlayerInfo:
                 weapon_info["攻击力"] = self.get_weapon_value("atk", weapon_data["tid"], weapon_info["突破等级"], weapon_info["等级"])
                 weapon_info["防御力"] = self.get_weapon_value("def", weapon_data["tid"], weapon_info["突破等级"], weapon_info["等级"])
 
-                if weapon_prop[weapon_data["tid"]]["properties"][weapon_info["精炼等级"] - 1]:
-                    weapon_prop_info = weapon_prop[weapon_data["tid"]]["properties"][weapon_info["精炼等级"] - 1]
-                    if weapon_prop_info[0]["type"] != "AllDamageTypeAddedRatio":
-                        weapon_prop_info = {
-                            "属性名": trans_data["property"][weapon_prop_info[0]["type"]],
-                            "属性值": weapon_prop_info[0]["value"],
-                        }
-                    else:
-                        weapon_prop_info = {"属性名": "能量恢复效率", "属性值": 0}
-                if (
-                    weapon_data["tid"] == "23065"
-                    and metadata.get("path") != weapon[weapon_data["tid"]]["path"]
-                ):
-                    weapon_prop_info = {"属性名": "能量恢复效率", "属性值": 0}
+                wid = weapon_data["tid"]
+                bonuses = weapon_prop[wid]["properties"][weapon_info["精炼等级"] - 1] or []
+                if wid not in {"23065", "23066", "23067"} or metadata["path"] == weapon_info["类型"]:
+                    # 雨天请勿排班同时提供暴伤和充能，旧光锥沿用首条属性。
+                    for bonus in (bonuses if wid == "23066" else bonuses[:1]):
+                        if bonus["type"] != "AllDamageTypeAddedRatio":
+                            weapon_props.append({
+                                "属性名": trans_data["property"][bonus["type"]],
+                                "属性值": bonus["value"],
+                            })
                 prop["基础生命值"] += weapon_info["生命值"]
                 prop["基础攻击力"] += weapon_info["攻击力"]
                 prop["基础防御力"] += weapon_info["防御力"]
@@ -321,7 +319,7 @@ class PlayerInfo:
                     and item.get("pointId") is not None
                     and int(item.get("level", 0)) > 0
                 ]
-            elif role_id in {"1204", "1213", "1308"}:
+            elif role_id in {"1204", "1213", "1308", "1514", "1515"}:
                 skill_levels = {
                     str(item.get("pointId")): int(item.get("level", 0))
                     for item in skill_tree_list
@@ -448,7 +446,7 @@ class PlayerInfo:
             self.cal_prop(
                 prop,
                 {"属性名": "能量恢复效率", "属性值": 0},
-                skill_prop_list + [weapon_prop_info] + relic_suit_prop,
+                skill_prop_list + weapon_props + relic_suit_prop,
             )
             role_info["遗器"] = artifacts
             role_info["属性"] = prop
