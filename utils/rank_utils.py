@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Mapping
 import json
 import math
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -78,81 +79,16 @@ def _rank_level(role_data: Mapping[str, object]) -> int | None:
     return len(ranks) if isinstance(ranks, list) else None
 
 
-def collect_damage_titles(
-    members: Iterable[Mapping[str, object]],
-    uid_map: Mapping[str, object],
-    player_info_dir: str | Path,
-    role_name: str,
-    damage_calculator: DamageCalculator,
-    *,
-    rank_filter: int | None = None,
-) -> list[str]:
-    """Find the rendered damage item names for one cached group role."""
-    if not isinstance(uid_map, Mapping):
-        return []
-
-    player_info_dir = Path(player_info_dir)
-    for member in members:
-        if not isinstance(member, Mapping):
-            continue
-        qq_value = member.get("user_id")
-        if isinstance(qq_value, bool):
-            continue
-        try:
-            qq = int(str(qq_value))
-        except (TypeError, ValueError):
-            continue
-        uid = uid_map.get(str(qq))
-        if uid is None or str(uid).strip() == "":
-            continue
-        try:
-            payload = json.loads(
-                (player_info_dir / f"{str(uid).strip()}.json").read_text(
-                    encoding="utf-8"
-                )
-            )
-        except (OSError, UnicodeError, TypeError, ValueError):
-            continue
-        roles = payload.get("角色") if isinstance(payload, Mapping) else None
-        role_data = roles.get(role_name) if isinstance(roles, Mapping) else None
-        if not isinstance(role_data, Mapping):
-            continue
-        if rank_filter is not None and _rank_level(role_data) != rank_filter:
-            continue
-        try:
-            damage = damage_calculator(role_data)
-        except Exception:
-            continue
-        if not isinstance(damage, Mapping):
-            continue
-        titles = [str(title) for title in damage if title != "额外说明"]
-        if titles:
-            return titles
-    return []
-
-
 def build_rank_entry(
-    qq: int,
+    uid: str,
     nickname: str,
     role_data: Mapping[str, object],
-    metric: str = "评分",
-    damage: Mapping[str, tuple[str, ...]] | None = None,
-    damage_index: int | None = None,
 ) -> RankEntry | None:
     """Convert one cached Star Rail role into the renderer's rank shape."""
     properties, valid = _valid_properties(role_data.get("属性"))
     if not valid:
         return None
-    if metric == "评分":
-        value = _number(role_data.get("评分"))
-        damage_title = None
-    elif metric == "伤害" and damage_index is not None:
-        selected = select_damage_metric(damage, damage_index)
-        if selected is None:
-            return None
-        damage_title, value, _ = selected
-    else:
-        return None
+    value = _number(role_data.get("评分"))
     if value is None:
         return None
 
@@ -192,103 +128,131 @@ def build_rank_entry(
                 else ""
             ),
         }
-        if metric == "伤害":
-            weapon["精炼等级"] = light_cone.get("精炼等级")
+        if "精炼等级" in light_cone:
+            weapon["精炼等级"] = light_cone["精炼等级"]
 
     return {
-        "qq": qq,
+        "uid": uid,
         "nickname": nickname,
-        "rank": _rank_level(role_data) or 0,
+        "rank": _rank_level(role_data),
         "exCons": bool(role_data.get("exCons")),
         "value": value,
         "rows": rows,
         "weapon": weapon,
-        "damage_title": damage_title,
     }
 
 
-def _member_nickname(member: Mapping[str, object], qq: int) -> str:
-    for key in ("card", "nickname"):
-        value = member.get(key)
-        if value is not None and str(value):
-            return str(value)
-    return str(qq)
+def _read_object(path: Path) -> dict:
+    try:
+        data = json.loads(path.read_bytes())
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+@lru_cache(maxsize=4096)
+def _score_entries(path, version, eligible):
+    # Cache only compact leaderboard fields; a changed player file gets a new key.
+    payload = _read_object(path)
+    roles = payload.get("角色")
+    if not isinstance(roles, dict):
+        return {}
+    player = payload.get("玩家信息")
+    nickname = player.get("昵称") if isinstance(player, dict) else None
+    if not isinstance(nickname, str) or not nickname.strip() or nickname == "unknown":
+        nickname = "无昵称"
+    entries = {}
+    for name, role in roles.items():
+        try:
+            if not isinstance(role, dict) or not eligible(role):
+                continue
+            entry = build_rank_entry(path.stem, nickname, role)
+            if entry and entry["value"] >= 0:
+                entry["value"] = round(entry["value"], 2)
+                entries[name] = entry
+        except (KeyError, TypeError, ValueError, OverflowError):
+            continue
+    return entries
+
+
+def _candidates(directory, role_name, eligible):
+    for path in Path(directory).glob("*.json"):
+        if not path.stem.isascii() or not path.stem.isdecimal():
+            continue
+        try:
+            stat = path.stat()
+        except OSError:
+            continue
+        version = (stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
+        entry = _score_entries(path, version, eligible).get(role_name)
+        if entry:
+            yield path, version, entry
+
+
+@lru_cache(maxsize=4096)
+def _damage_table(path, version, role_name, calculator):
+    roles = _read_object(path).get("角色")
+    role = roles.get(role_name) if isinstance(roles, dict) else None
+    if not isinstance(role, dict):
+        return None
+    return calculator(role)
+
+
+def _damage_candidates(directory, role_name, eligible, calculator, rank_filter):
+    for path, version, entry in _candidates(directory, role_name, eligible):
+        if rank_filter is not None and entry["rank"] != rank_filter:
+            continue
+        try:
+            result = _damage_table(path, version, role_name, calculator)
+        except Exception:
+            # A failed calculation for one player must not discard the whole board.
+            continue
+        if isinstance(result, Mapping):
+            yield entry, result
+
+
+def collect_damage_titles(directory, role_name, calculator, *, eligible, rank_filter=None):
+    for _, damage in _damage_candidates(directory, role_name, eligible, calculator, rank_filter):
+        titles = [str(title) for title in damage if title != "额外说明"]
+        if titles:
+            return titles
+    return []
 
 
 def collect_role_rank_entries(
-    members: Iterable[Mapping[str, object]],
-    uid_map: Mapping[str, object],
-    player_info_dir: str | Path,
+    directory: str | Path,
     role_name: str,
-    metric: str = "评分",
+    *,
+    eligible: Callable[[dict], bool],
     damage_calculator: DamageCalculator | None = None,
     damage_index: int | None = None,
-    limit: int = 16,
-    *,
     rank_filter: int | None = None,
 ) -> list[RankEntry]:
-    """Collect, validate, and stably sort one role's group ranking."""
-    if (
-        metric not in {"评分", "伤害"}
-        or (metric == "伤害" and (damage_calculator is None or damage_index is None))
-        or not isinstance(uid_map, Mapping)
-        or not isinstance(members, Iterable)
-    ):
+    if damage_index is None:
+        entries = [row.copy() for _, _, row in _candidates(directory, role_name, eligible)]
+    elif damage_calculator is None:
         return []
-    try:
-        limit = max(0, int(limit))
-    except (TypeError, ValueError):
-        limit = 16
-
-    entries: list[RankEntry] = []
-    player_info_dir = Path(player_info_dir)
-    for member in members:
-        if not isinstance(member, Mapping):
-            continue
-        qq_value = member.get("user_id")
-        if isinstance(qq_value, bool):
-            continue
-        try:
-            qq = int(str(qq_value))
-        except (TypeError, ValueError):
-            continue
-        uid = uid_map.get(str(qq))
-        if uid is None or str(uid).strip() == "":
-            continue
-        try:
-            payload = json.loads(
-                (player_info_dir / f"{str(uid).strip()}.json").read_text(
-                    encoding="utf-8"
-                )
-            )
-        except (OSError, UnicodeError, TypeError, ValueError):
-            continue
-        if not isinstance(payload, Mapping):
-            continue
-        roles = payload.get("角色")
-        role_data = roles.get(role_name) if isinstance(roles, Mapping) else None
-        if not isinstance(role_data, Mapping):
-            continue
-        if (
-            metric == "伤害"
-            and rank_filter is not None
-            and _rank_level(role_data) != rank_filter
+    else:
+        entries = []
+        for row, damage in _damage_candidates(
+            directory, role_name, eligible, damage_calculator, rank_filter
         ):
-            continue
-        try:
-            damage = damage_calculator(role_data) if metric == "伤害" and damage_calculator else None
-            entry = build_rank_entry(
-                qq,
-                _member_nickname(member, qq),
-                role_data,
-                metric,
-                damage,
-                damage_index,
-            )
-        except (TypeError, ValueError, OverflowError):
-            continue
-        if entry is not None:
-            entries.append(entry)
+            metric = select_damage_metric(damage, damage_index)
+            if metric is None:
+                continue
+            title, value, _ = metric
+            entries.append(dict(row, value=value, damage_title=title))
+    entries.sort(key=lambda row: (-row["value"], row["uid"]))
+    for index, row in enumerate(entries, 1):
+        if index == 1 or row["value"] != entries[index - 2]["value"]:
+            position = index
+        row["position"] = position
+    return entries
 
-    entries.sort(key=lambda item: (-float(item["value"]), int(item["qq"])))
-    return entries[:limit]
+
+def find_own_entry(entries, directory, user_id):
+    uid = _read_object(Path(directory) / "qq2uid.json").get(str(user_id))
+    if uid:
+        uid = str(uid).strip()
+        return next((row for row in entries if row["uid"] == uid), None)
+    return None

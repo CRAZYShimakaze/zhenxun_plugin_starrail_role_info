@@ -196,7 +196,6 @@ def get_artifact_score(effective, artifact, role_info, pos_idx):
     else:
         main_name = artifact["主属性"]["属性名"]
         main_name = "伤害加成" if "伤害加成" in main_name else main_name
-        print(main_name, effective.get(main_name, 0))
         main_score = effective.get(main_name, 0) / 100 * 3 * (0.25 + 0.05 * artifact["等级"])
 
     all_score = min(55 / times * (sum(sub_score) + main_score), 70) if times > 0 else 0

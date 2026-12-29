@@ -10,7 +10,12 @@ from ..reports.battle_records import BATTLE_COMMAND_PATTERN, build_battle_report
 from ..data_source.draw_update_card import draw_role_pic
 from ..utils.card_utils import PlayerInfo, load_json, player_info_path
 
-mys_update_panel = on_command("米游社更新星铁面板", aliases={"米游社更新崩铁面板"}, priority=3, block=True)
+mys_update_panel = on_command(
+    "米游社更新星铁面板",
+    aliases={"米游社更新崩铁面板", "*米游社更新面板"},
+    priority=3,
+    block=True,
+)
 battle_record = on_regex(BATTLE_COMMAND_PATTERN, priority=3, block=True)
 _battle_record_inflight: set[int] = set()
 _mys_panel_users: set[int] = set()

@@ -1,3 +1,4 @@
+import asyncio
 import copy
 from datetime import datetime
 import math
@@ -35,11 +36,13 @@ from .commands.mys_commands import (
     _query_battle_record,
     _update_panel_from_mys,
 )
-from .commands.group_role_cards import check_role, group_role_message, reset_group_role
 from .commands.binding import bind_uid, get_uid, unbind_uid
-from .commands.group_role_cards import get_group_panel_ranks
+from .commands.group_role_cards import (
+    check_role, eligible_panel, get_panel_ranks, group_role_message, score_board,
+)
 from .data_source.draw_artifact_card import draw_artifact_card
 from .data_source.damage_cal import get_role_dmg
+from .data_source.draw_diagnosis import build_diagnosis
 from .data_source.draw_role_card import draw_role_card
 from .data_source.draw_role_rank_card import draw_role_rank_card
 from .data_source.draw_update_card import draw_role_pic
@@ -55,7 +58,7 @@ from .utils.card_utils import (
 )
 from .utils.image_utils import image_build, load_image
 from .utils.json_utils import get_message_at
-from .utils.rank_utils import collect_damage_titles, collect_role_rank_entries
+from .utils.rank_utils import collect_damage_titles, collect_role_rank_entries, find_own_entry
 
 __plugin_meta__ = PluginMetadata(
     name="星铁角色面板",
@@ -66,7 +69,8 @@ __plugin_meta__ = PluginMetadata(
         星铁绑定uidXXXX (例:星铁绑定uid123456789)
         星铁解绑
         *角色面板 (例:*希儿面板、*希儿面板@XXX、*希儿面板123456789)
-        米游社更新星铁面板
+        *角色名诊断 (例:*黄泉诊断，使用自己的本地面板)
+        *米游社更新面板 / 米游社更新星铁面板 / 米游社更新崩铁面板
         混沌 / 虚构 / 末日 / 异相（可加上期）
         *更新面板 / *刷新面板 / 更新星铁面板 (uid) (例:*更新面板123456789)
         *XX(头手身脚球绳)推荐 (例:*希儿头推荐)
@@ -83,7 +87,7 @@ __plugin_meta__ = PluginMetadata(
     homepage="https://github.com/CRAZYShimakaze/zhenxun_plugin_starrail_role_info",
     extra=PluginExtraData(
         author="CRAZYSHIMAKAZE",
-        version="1.3.21",
+        version="1.3.24",
         plugin_type=PluginType.NORMAL,
     ).to_dict(),
 )
@@ -102,9 +106,10 @@ unbind = on_command("星铁解绑", aliases={"崩铁解绑"}, priority=4, block=
 driver: Driver = nonebot.get_driver()
 
 get_card = on_regex(r"^\*\s*(.+?)面板(.*)$", priority=4, block=False)
+role_diagnosis = on_regex(r"^\*\s*([^\[\]\n]{1,32}?)诊断\s*$", priority=4, block=True)
 update_card = on_regex(r"^(更新)[星崩]铁面板\s*(\d*|\[CQ:at,qq=[0-9]+\])\s*$", priority=4, block=False)
-group_best = on_regex(r"^\*\s*(最强|群最强)(.*)", priority=4)
-group_worst = on_regex(r"^\*\s*(最菜|群最菜)(.*)", priority=4)
+group_best = on_regex(r"^\*\s*最强(.+)$", priority=4)
+group_worst = on_regex(r"^\*\s*最菜(.+)$", priority=4)
 ROLE_RANK_PATTERN = re.compile(
     r"^\*\s*(.+?)(?:(\d+)(?:命座?|星魂)(?=伤害))?(评分|伤害|(?=排行$))(?:排行|榜单)(\d*)$"
 )
@@ -161,6 +166,22 @@ def get_role_name(role):
             role_name = nicknames[0]
             break
     return role_name
+
+@role_diagnosis.handle()
+async def diagnose_role(event: MessageEvent, args: tuple[str, ...] = RegexGroup()):
+    name = get_role_name(args[0].strip())
+    if not name:
+        await role_diagnosis.finish("未识别星铁角色，请发送如「*黄泉诊断」。")
+    try:
+        uid = get_uid(event.user_id)
+        if not uid:
+            await role_diagnosis.finish("请先发送「绑定星铁UID数字」绑定账号。")
+        result = await asyncio.to_thread(build_diagnosis, uid, name)
+    except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError, ArithmeticError) as exc:
+        logger.warning(f"星铁角色诊断失败：{name} / {type(exc).__name__}")
+        result = "角色面板数据不完整，请发送「*更新面板」后重试。"
+    await role_diagnosis.finish(result, at_sender=False)
+
 
 async def get_msg_uid(event):
     at_user = get_message_at(event.json())
@@ -379,25 +400,24 @@ async def _(event: MessageEvent, args: tuple[str, ...] = RegexGroup()):
 
 
 @group_best.handle()
-async def _(bot: Bot, event: GroupMessageEvent, args: tuple[str, ...] = RegexGroup()):
-    role = get_role_name(args[1].strip())
+async def _(event: GroupMessageEvent, args: tuple[str, ...] = RegexGroup()):
+    role = get_role_name(args[0].strip())
     if role:
-        message = await group_role_message(bot, event.group_id, role, best=True)
+        message = await group_role_message(role, best=True)
         await group_best.finish(message, at_sender=False)
 
 
 @group_worst.handle()
-async def _(bot: Bot, event: GroupMessageEvent, args: tuple[str, ...] = RegexGroup()):
-    role = get_role_name(args[1].strip())
+async def _(event: GroupMessageEvent, args: tuple[str, ...] = RegexGroup()):
+    role = get_role_name(args[0].strip())
     if role:
-        message = await group_role_message(bot, event.group_id, role, best=False)
+        message = await group_role_message(role, best=False)
         await group_worst.finish(message, at_sender=False)
 
 
 @role_rank.handle()
 # @gold_cost(coin=1, percent=1)
 async def _(
-    bot: Bot,
     event: GroupMessageEvent,
     args: tuple[str, str | None, str, str] = RegexGroup(),
 ):
@@ -413,20 +433,9 @@ async def _(
     if metric == "伤害" and (
         not damage_index_text or int(damage_index_text) < 1
     ):
-        try:
-            members = await bot.get_group_member_list(group_id=event.group_id)
-            uid_map = load_json(f"{player_info_path}/qq2uid.json")
-        except Exception:
-            return await role_rank.finish(
-                "暂时无法获取伤害项目列表，请稍后重试。", at_sender=False
-            )
-        damage_titles = collect_damage_titles(
-            members,
-            uid_map,
-            player_info_path,
-            role_name,
-            get_role_dmg,
-            rank_filter=rank_filter,
+        damage_titles = await asyncio.to_thread(
+            collect_damage_titles, player_info_path, role_name, get_role_dmg,
+            eligible=eligible_panel, rank_filter=rank_filter,
         )
         if damage_titles:
             damage_items = "\n".join(
@@ -442,7 +451,7 @@ async def _(
         return await role_rank.finish(
             f"请指定{role_label}伤害面板中的项目序号，例如："
             f"*{role_label}伤害排行1\n"
-            f"暂未找到{role_label}的伤害面板，请先让群成员*更新面板后重试。",
+            f"暂未找到{role_label}的伤害面板，请先*更新面板后重试。",
             at_sender=False,
         )
     if metric == "评分" and damage_index_text:
@@ -451,42 +460,33 @@ async def _(
             at_sender=False,
         )
     damage_index = int(damage_index_text) if damage_index_text else None
-    try:
-        members = await bot.get_group_member_list(group_id=event.group_id)
-    except Exception:
-        return await role_rank.finish("获取群成员列表失败，请稍后重试。", at_sender=False)
-    try:
-        uid_map = load_json(f"{player_info_path}/qq2uid.json")
-    except (OSError, TypeError, ValueError):
-        uid_map = {}
-    entries = collect_role_rank_entries(
-        members,
-        uid_map,
-        player_info_path,
-        role_name,
-        metric,
-        damage_calculator=get_role_dmg,
-        damage_index=damage_index,
-        rank_filter=rank_filter,
-    )
+    if metric == "伤害":
+        entries = await asyncio.to_thread(
+            collect_role_rank_entries, player_info_path, role_name,
+            eligible=eligible_panel, damage_calculator=get_role_dmg,
+            damage_index=damage_index, rank_filter=rank_filter,
+        )
+    else:
+        entries = await score_board(role_name)
     if not entries:
         if metric == "伤害":
             return await role_rank.finish(
-                f"本群暂无可用于{role_label}第{damage_index}个伤害项目的排行数据，"
-                "请确认序号未超出伤害面板范围，并让群成员*更新面板。",
+                f"暂无可用于{role_label}第{damage_index}个伤害项目的排行数据，"
+                "请确认序号未超出伤害面板范围，并*更新面板。",
                 at_sender=False,
             )
         return await role_rank.finish(
-            f"本群暂无可用于{role_name}{metric}排行的数据，请群成员先绑定 UID 并*更新面板。",
+            f"暂无可用于{role_name}{metric}排行的数据，请先*更新面板。",
             at_sender=False,
         )
+    own_entry = find_own_entry(entries, player_info_path, event.user_id)
     image = await draw_role_rank_card(
         f"{role_label}{metric}排行{damage_index or ''}",
         role_name,
-        event.group_id,
         entries,
         __plugin_version__,
         metric,
+        own_entry=own_entry,
     )
     await role_rank.send(image_build(image, quality=90), at_sender=False)
 
@@ -496,8 +496,7 @@ async def _(event: GroupMessageEvent, args: tuple[str, ...] = RegexGroup()):
     role = get_role_name(args[0].strip())
     if not role:
         return
-    await reset_group_role(event.group_id, role)
-    await reset_best.finish(f"重置群{role}成功!")
+    await reset_best.finish(f"{role}已按全局面板缓存实时排名，无需重置。")
 
 
 @my_card.handle()
@@ -536,24 +535,27 @@ async def gen(event: MessageEvent, uid, role_name, at_user):
     player_info, _ = await get_starrail_info(uid, update_info=False, event=event)
     roles_list = player_info.get_roles_list()
     await check_role_avaliable(role_name, roles_list, event)
-    img, score = await _render_panel(
-        uid, role_name, player_info, getattr(event, "group_id", None), lookup=bool(at_user)
+    img, score, ranks = await _render_panel(
+        uid, role_name, player_info, show_ranks=isinstance(event, GroupMessageEvent)
     )
-    msg = "" if at_user else await check_role(role_name, event, uid, score)
+    msg = "" if at_user else check_role(role_name, ranks, score)
     img = image_build(img=img, quality=90, mode="RGB")
     return await get_card.send(  # MessageSegment.reply(event.message_id) +
         msg + img, at_sender=False
     )
 
 
-async def _render_panel(uid, role_name, player_info, group_id, *, lookup=False):
+async def _render_panel(uid, role_name, player_info, *, show_ranks=True, entries=None):
     role_data = player_info.get_roles_info(role_name)
-    panel_ranks = await get_group_panel_ranks(
-        group_id, uid, role_name, role_data, get_role_dmg, lookup=lookup
-    )
-    return await draw_role_card(
+    panel_ranks = None
+    if show_ranks:
+        panel_ranks = await get_panel_ranks(
+            uid, role_name, role_data, get_role_dmg, entries=entries
+        )
+    img, score = await draw_role_card(
         uid, role_data, player_info, __plugin_version__, only_cal=False, panel_ranks=panel_ranks
     )
+    return img, score, panel_ranks
 
 
 # @gold_cost(coin=1, percent=1)
